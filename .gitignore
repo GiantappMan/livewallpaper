@@ -2,6 +2,7 @@
 /src/giantapp-wallpaper-client/Client/Assets/Player
 /src/build/publish
 /src/build/dist
+/src/build/store-dist
 /src/giantapp-wallpaper-ui/.env
 /src/giantapp-wallpaper-client/WallpaperCore/Assets/Players/
 
