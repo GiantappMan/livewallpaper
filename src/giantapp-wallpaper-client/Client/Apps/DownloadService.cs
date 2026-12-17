@@ -1,8 +1,12 @@
 ﻿using Client.Libs;
+using NLog;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -40,9 +44,46 @@ public class DonwloadStatus
 }
 public class DownloadService
 {
+    private static readonly Logger _logger = LogManager.GetCurrentClassLogger();
     private static readonly object semaphoreLock = new(); // 用于同步
     private static int maxParallel = 2; // 默认并发数
     private static SemaphoreSlim semaphore = new(maxParallel, maxParallel);
+    private static readonly ConcurrentDictionary<string, CancellationTokenSource> _activeCts = new();
+    private static readonly TimeSpan ResponseHeadersTimeout = TimeSpan.FromSeconds(30);
+
+    static DownloadService()
+    {
+        EnsureModernTls();
+    }
+
+    /// <summary>
+    /// net462 默认仅启用 Ssl3|Tls，连接要求 TLS 1.2+ 的 CDN/R2（如 res2.giantapp.cn）会握手失败。
+    /// 优先启用系统默认 TLS（Win10/11 自动协商 TLS 1.2/1.3）；若已初始化为非 SystemDefault(0)，
+    /// 再兜底叠加 Tls12（不硬编码 Tls13，避免旧版 Windows SChannel 报不支持）。
+    /// </summary>
+    public static void EnsureModernTls()
+    {
+        AppContext.SetSwitch("Switch.System.Net.DontEnableSchUseStrongCrypto", false);
+        AppContext.SetSwitch("Switch.System.Net.DontEnableSystemDefaultTlsVersions", false);
+        if (ServicePointManager.SecurityProtocol != 0)
+        {
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+        }
+    }
+
+    /// <summary>
+    /// 从下载地址提取文件扩展名，忽略查询串与 fragment，避免带 ? 的签名 URL 触发 Path.GetExtension 非法字符异常。
+    /// </summary>
+    public static string GetUrlExtension(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+            return string.Empty;
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri))
+            return Path.GetExtension(uri.AbsolutePath);
+        int cut = url!.IndexOfAny(new[] { '?', '#' });
+        string clean = cut >= 0 ? url.Substring(0, cut) : url;
+        return Path.GetExtension(clean);
+    }
     public static int MaxParallel
     {
         get => maxParallel;
@@ -110,10 +151,15 @@ public class DownloadService
         {
             item.IsCanceled = true;
         }
+        if (_activeCts.TryGetValue(id, out var cts))
+        {
+            try { cts.Cancel(); } catch (ObjectDisposedException) { }
+        }
     }
 
     public static async Task<bool> DownloadAsync(string url, string destPath, string id, string? desc, bool updateStatus = true)
     {
+        EnsureModernTls();
         var item = new DonwloadItem
         {
             Id = id,
@@ -134,11 +180,19 @@ public class DownloadService
         }
         //登记下载中的目标文件，壁纸枚举据此跳过半成品（见 DownloadingFiles 注释）
         DownloadingFiles.Begin(destPath);
-        await semaphore.WaitAsync();
+        using var taskCts = new CancellationTokenSource();
+        _activeCts[id] = taskCts;
+        bool acquired = false;
+        bool createdFile = false;
         try
         {
-            using var httpClient = new HttpClient();
-            var response = await httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
+            await semaphore.WaitAsync(taskCts.Token);
+            acquired = true;
+
+            using var httpClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+            using var headerTimeoutCts = new CancellationTokenSource(ResponseHeadersTimeout);
+            using var headerLinkedCts = CancellationTokenSource.CreateLinkedTokenSource(taskCts.Token, headerTimeoutCts.Token);
+            using var response = await httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, headerLinkedCts.Token);
             response.EnsureSuccessStatusCode();
 
             var totalBytes = response.Content.Headers.ContentLength ?? 0;
@@ -146,55 +200,90 @@ public class DownloadService
 
             var destFolder = Path.GetDirectoryName(destPath);
             //判断文件夹不存在
-            if (!Directory.Exists(destFolder))
+            if (!string.IsNullOrEmpty(destFolder) && !Directory.Exists(destFolder))
             {
                 Directory.CreateDirectory(destFolder);
             }
 
-            using var contentStream = await response.Content.ReadAsStreamAsync();
-            using var fileStream = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None, 8192, true);
-            var totalReadBytes = 0L;
-            var buffer = new byte[8192];
-            var isMoreToRead = true;
-
-            do
+            using (var contentStream = await response.Content.ReadAsStreamAsync())
+            using (var fileStream = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true))
             {
-                var read = await contentStream.ReadAsync(buffer, 0, buffer.Length);
-                if (read == 0)
-                {
-                    isMoreToRead = false;
-                }
-                else
-                {
-                    await fileStream.WriteAsync(buffer, 0, read);
+                createdFile = true;
+                var totalReadBytes = 0L;
+                var buffer = new byte[81920];
+                int lastPercent = -1;
+                var notifyWatch = Stopwatch.StartNew();
 
-                    totalReadBytes += read;
-                    item.ReceivedBytes = totalReadBytes;
-                    item.Percent = (int)((totalReadBytes / (double)totalBytes) * 100);
-                    StatusChangedEvent?.Invoke(null, EventArgs.Empty);
-
-                    if (item.IsCanceled) // Check if canceled
+                while (true)
+                {
+                    if (item.IsCanceled || taskCts.IsCancellationRequested)
                     {
                         return false;
                     }
+
+                    var read = await contentStream.ReadAsync(buffer, 0, buffer.Length, taskCts.Token);
+                    if (read == 0)
+                    {
+                        break;
+                    }
+
+                    await fileStream.WriteAsync(buffer, 0, read, taskCts.Token);
+
+                    totalReadBytes += read;
+                    item.ReceivedBytes = totalReadBytes;
+                    int percent = totalBytes > 0 ? (int)((totalReadBytes / (double)totalBytes) * 100) : 0;
+                    item.Percent = percent;
+
+                    if (updateStatus && (percent != lastPercent || notifyWatch.ElapsedMilliseconds >= 200))
+                    {
+                        lastPercent = percent;
+                        notifyWatch.Restart();
+                        StatusChangedEvent?.Invoke(null, EventArgs.Empty);
+                    }
                 }
             }
-            while (isMoreToRead);
             item.IsDownloadCompleted = true;
+            return true;
+        }
+        catch (OperationCanceledException) when (item.IsCanceled || taskCts.IsCancellationRequested)
+        {
+            _logger.Info($"Download canceled: id={id}, url={url}");
+            return false;
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine(ex);
+            _logger.Error(ex, $"Download failed: id={id}, url={url}");
+            Debug.WriteLine(ex);
             return false;
         }
         finally
         {
+            if (_activeCts.TryGetValue(id, out var existing) && ReferenceEquals(existing, taskCts))
+            {
+                _activeCts.TryRemove(id, out _);
+            }
+            if (createdFile && !item.IsDownloadCompleted)
+            {
+                try
+                {
+                    if (File.Exists(destPath))
+                        File.Delete(destPath);
+                }
+                catch (Exception cleanupEx)
+                {
+                    _logger.Warn(cleanupEx, $"Failed to delete incomplete download: {destPath}");
+                }
+            }
             item.IsDownloading = false;
-            semaphore.Release();
+            if (acquired)
+            {
+                semaphore.Release();
+            }
             DownloadingFiles.End(destPath);
+            if (updateStatus)
+            {
+                StatusChangedEvent?.Invoke(null, EventArgs.Empty);
+            }
         }
-
-        StatusChangedEvent?.Invoke(null, EventArgs.Empty);
-        return true;
     }
 }

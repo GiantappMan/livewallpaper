@@ -12,6 +12,8 @@ public partial class App : Application
 
     public App()
     {
+        //启动最早处启用 TLS 1.2/系统默认 TLS，避免 net462 请求现代 CDN/R2 握手失败
+        DownloadService.EnsureModernTls();
         //日志初始化
         NLogHelper.Init(AppService.ProductName);
     }
