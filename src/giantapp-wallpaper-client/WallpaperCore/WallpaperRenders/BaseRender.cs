@@ -103,4 +103,20 @@ public abstract class BaseRender
     internal virtual void Stop()
     {
     }
+
+    //彻底停止，并等到画面真正撤下（播放器进程退出、系统壁纸还原完）才返回
+    internal virtual Task StopAsync()
+    {
+        Stop();
+        return Task.CompletedTask;
+    }
+
+    //切换到其他类型的壁纸前调用：撤下自己的画面，返回后才允许新壁纸上桌面。默认等同 StopAsync
+    internal virtual Task SwitchOutAsync()
+    {
+        return StopAsync();
+    }
+
+    //是否还欠着一次系统壁纸还原（切走时延后了还原，最终停止时要补上）
+    internal virtual bool HasPendingRestore => false;
 }

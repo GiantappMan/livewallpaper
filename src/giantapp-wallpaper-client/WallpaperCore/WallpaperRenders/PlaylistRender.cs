@@ -21,8 +21,8 @@ public class PlaylistRender : BaseRender
     //下次壁纸切换时间
     private DateTime? _nextSwitchTime;
     private readonly System.Timers.Timer _timer;
-    //正在检查timer
-    private bool _isChecking = false;
+    //串行化切换：定时器自动切换和外部播放/停止不能交错
+    private readonly SemaphoreSlim _playLock = new(1, 1);
     private readonly BaseRender[] _renders = new BaseRender[] { new VideoRender(), new ImgRender(), new WebRender() };
     private Wallpaper? _playingWallpaper;
     private Wallpaper? _playlist;
@@ -49,16 +49,17 @@ public class PlaylistRender : BaseRender
         if (_nextSwitchTime == null || _isPaused)
             return;
 
-        if (_isChecking)
+        //正在切换就跳过这一拍
+        if (!await _playLock.WaitAsync(0))
             return;
-        _isChecking = true;
 
         try
         {
-            if (DateTime.Now >= _nextSwitchTime)
+            //拿到锁后再确认一次：等锁期间可能已被停止/切走
+            if (_nextSwitchTime != null && !_isPaused && DateTime.Now >= _nextSwitchTime)
             {
                 _playlist?.IncrementPlayIndex();
-                await Play(_playlist);
+                await PlayCore(_playlist);
             }
         }
         catch (Exception ex)
@@ -67,7 +68,7 @@ public class PlaylistRender : BaseRender
         }
         finally
         {
-            _isChecking = false;
+            _playLock.Release();
         }
     }
 
@@ -134,6 +135,19 @@ public class PlaylistRender : BaseRender
 
     internal override async Task Play(Wallpaper? playlist)
     {
+        await _playLock.WaitAsync();
+        try
+        {
+            await PlayCore(playlist);
+        }
+        finally
+        {
+            _playLock.Release();
+        }
+    }
+
+    private async Task PlayCore(Wallpaper? playlist)
+    {
         _playlist = playlist;
 
         if (playlist == null)
@@ -154,53 +168,35 @@ public class PlaylistRender : BaseRender
         _playingWallpaper.LoadSetting();
 
         //查找wallpaper 所需的render
-        bool found = false;
-        //等待关闭的render
-        List<BaseRender> toStop = new();
-        foreach (var item in _renders)
-        {
-            if (item.SupportTypes.ToList().Contains(_playingWallpaper.Meta.Type))
-            {
-                if (item != _currentRender && _currentRender != null)
-                {
-                    //类型换了，关闭旧壁纸
-                    toStop.Add(_currentRender);
-                    //if (_currentRender is not ImgRender)
-                    //_currentRender?.Stop();
-                }
-                _currentRender = item;
-                found = true;
-                break;
-            }
-        }
-        if (!found)
+        var render = _renders.FirstOrDefault(m => m.SupportTypes.Contains(_playingWallpaper.Meta.Type));
+        if (render == null)
             return;
 
-        if (_currentRender != null)
+        if (_currentRender != null && render != _currentRender)
         {
-            await _currentRender.Play(_playingWallpaper);
-            var duration = -1d;
-            for (int i = 0; i < 10; i++)
-            {
-                //多试几次，可能刚切视频获取不出来
-                duration = GetDuration();
-                await Task.Delay(100);
-                if (duration > 0)
-                    break;
-            }
-            _startTime = DateTime.Now;
+            //类型换了：先撤下旧壁纸再播新的。
+            //以前是先播新的再停旧的：图片→视频时，视频刚上桌面图片就去还原系统壁纸，把视频盖掉；
+            //视频→图片时，图片设在仍然存活的视频窗口后面，视频退出后只剩黑屏
+            await _currentRender.SwitchOutAsync();
+        }
+        _currentRender = render;
+
+        await _currentRender.Play(_playingWallpaper);
+        var duration = -1d;
+        for (int i = 0; i < 10; i++)
+        {
+            //多试几次，可能刚切视频获取不出来
+            duration = GetDuration();
+            await Task.Delay(100);
             if (duration > 0)
-                UpdateNextSwitchTime(_startTime, duration);
-
-            _timer.Elapsed -= Timer_Elapsed;
-            _timer.Elapsed += Timer_Elapsed;
+                break;
         }
+        _startTime = DateTime.Now;
+        if (duration > 0)
+            UpdateNextSwitchTime(_startTime, duration);
 
-        //关闭旧壁纸
-        foreach (var item in toStop)
-        {
-            item.Stop();
-        }
+        _timer.Elapsed -= Timer_Elapsed;
+        _timer.Elapsed += Timer_Elapsed;
 
         PlaylistChanged?.Invoke(null, new EventArgs());
     }
@@ -311,15 +307,62 @@ public class PlaylistRender : BaseRender
 
     internal override void Stop()
     {
-        _timer.Elapsed -= Timer_Elapsed;
+        StopTimer();
         _currentRender?.Stop();
+    }
+
+    private void StopTimer()
+    {
+        _timer.Elapsed -= Timer_Elapsed;
         _startTime = null;
         _nextSwitchTime = null;
     }
 
-    internal override Task Dispose()
+    internal override async Task SwitchOutAsync()
     {
-        Stop();
-        return Task.CompletedTask;
+        await _playLock.WaitAsync();
+        try
+        {
+            StopTimer();
+            if (_currentRender != null)
+                await _currentRender.SwitchOutAsync();
+        }
+        finally
+        {
+            _playLock.Release();
+        }
+    }
+
+    internal override async Task StopAsync()
+    {
+        await _playLock.WaitAsync();
+        try
+        {
+            StopTimer();
+            if (_currentRender != null)
+                await _currentRender.StopAsync();
+
+            foreach (var item in _renders)
+            {
+                if (item != _currentRender && item.HasPendingRestore)
+                    await item.StopAsync();
+            }
+        }
+        finally
+        {
+            _playLock.Release();
+        }
+    }
+
+    internal override bool HasPendingRestore => _renders.Any(m => m.HasPendingRestore);
+
+    internal override async Task Dispose()
+    {
+        StopTimer();
+        //各子 render 自己处理收尾：视频等进程退出（超时强杀），图片还原系统壁纸
+        foreach (var item in _renders)
+        {
+            await item.Dispose();
+        }
     }
 }

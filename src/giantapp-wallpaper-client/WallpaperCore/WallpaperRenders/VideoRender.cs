@@ -222,6 +222,42 @@ internal class VideoRender : BaseRender
         _duration = -1;
     }
 
+    internal override async Task StopAsync()
+    {
+        var process = _playerApi?.Process;
+        Stop();
+        //stop 只是发个 IPC，播放器进程是异步退出的，窗口还会在桌面上挂一会儿。
+        //不等它退出就设图片壁纸，Explorer 画的新壁纸被这个窗口挡住，窗口消失后露出来的是黑底（"图片黑屏"）
+        await WaitForExitAsync(process);
+    }
+
+    private static Task WaitForExitAsync(Process? process)
+    {
+        if (process == null)
+            return Task.CompletedTask;
+
+        return Task.Run(() =>
+        {
+            try
+            {
+                if (process.HasExited)
+                    return;
+
+                if (!process.WaitForExit(2000))
+                {
+                    //超时强杀：残留窗口会一直盖在桌面上
+                    _logger.Warn("Video player did not exit after stop, killing it.");
+                    process.Kill();
+                    process.WaitForExit(1000);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn(ex, "Failed to wait video player exit.");
+            }
+        });
+    }
+
     internal override void SetProgress(double progress)
     {
         _playerApi?.SetProgress(progress);
@@ -255,7 +291,10 @@ internal class VideoRender : BaseRender
                 //或快照恢复的进程 CloseMainWindow 关不掉，不杀会孤儿化并锁住
                 //安装目录文件（曾导致升级安装弹"无法自动关闭所有应用程序"）
                 if (!process.WaitForExit(2000))
+                {
                     process.Kill();
+                    process.WaitForExit(1000);
+                }
             }
             catch (Exception ex)
             {

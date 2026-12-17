@@ -15,6 +15,8 @@ public class WallpaperManager
 {
     readonly BaseRender[] _renders = new BaseRender[] { new VideoRender(), new ImgRender(), new PlaylistRender(WallpaperApi.Timer), new WebRender() };
     BaseRender? _currentRender;
+    //串行化播放/停止：连点或与定时器交错时，前一次切换没收尾后一次就开始会互相踩
+    readonly SemaphoreSlim _switchLock = new(1, 1);
 
     readonly Logger _logger = LogManager.GetCurrentClassLogger();
     WallpaperCoveredBehavior _currentCoveredBehavior = WallpaperCoveredBehavior.Pause;
@@ -53,34 +55,38 @@ public class WallpaperManager
 
     internal async Task Play()
     {
-        if (Wallpaper == null)
+        await _switchLock.WaitAsync();
+        try
+        {
+            await PlayCore();
+        }
+        finally
+        {
+            _switchLock.Release();
+        }
+    }
+
+    private async Task PlayCore()
+    {
+        var wallpaper = Wallpaper;
+        if (wallpaper == null)
             return;
 
         //查找wallpaper 所需的render
-        bool found = false;
-        foreach (var item in _renders)
-        {
-            if (item.SupportTypes.ToList().Contains(Wallpaper.Meta.Type))
-            {
-                if (item != _currentRender)
-                {
-                    //类型换了，关闭旧壁纸
-                    _currentRender?.Stop();
-                }
-                _currentRender = item;
-                found = true;
-                break;
-            }
-        }
-        if (!found)
+        var render = _renders.FirstOrDefault(m => m.SupportTypes.Contains(wallpaper.Meta.Type));
+        if (render == null)
             return;
 
-        if (_currentRender != null)
+        if (_currentRender != null && render != _currentRender)
         {
-            await _currentRender.Play(Wallpaper);
-            if (Wallpaper != null)
-                Wallpaper.RunningInfo.IsPaused = false;
+            //类型换了：先把旧壁纸彻底撤下，再上新壁纸。
+            //旧的视频进程没退出就设图片会黑屏，图片切走时还原系统壁纸会把新视频盖掉
+            await _currentRender.SwitchOutAsync();
         }
+        _currentRender = render;
+
+        await render.Play(wallpaper);
+        wallpaper.RunningInfo.IsPaused = false;
 
         if (IsScreenMaximized)
             SetScreenMaximized(true);
@@ -125,8 +131,33 @@ public class WallpaperManager
 
     internal void Stop()
     {
-        _currentRender?.Stop();
         Wallpaper = null;
+        _ = StopAsync();
+    }
+
+    private async Task StopAsync()
+    {
+        await _switchLock.WaitAsync();
+        try
+        {
+            if (_currentRender != null)
+                await _currentRender.StopAsync();
+
+            //切走时延后的系统壁纸还原，在当前壁纸撤干净之后补上
+            foreach (var item in _renders)
+            {
+                if (item != _currentRender && item.HasPendingRestore)
+                    await item.StopAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.Error(ex, "Stop WallpaperManager");
+        }
+        finally
+        {
+            _switchLock.Release();
+        }
     }
 
     internal void SetScreenMaximized(bool screenMaximized)

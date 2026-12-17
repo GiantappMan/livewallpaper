@@ -70,9 +70,13 @@ internal class ImgRender : BaseRender
             DesktopWallpaperApi.SetWallpaper(wallpaper.FilePath, _currentMonitorId, wallpaper.Setting.Fit);
             _snapshot ??= new();
 
-            //更新旧壁纸，用于退出时还原
-            _snapshot.OldWallpaper = oldWallpaper;
-            _snapshot.OldPosition = oldPosition;
+            //记录旧壁纸，用于退出时还原。已有记录就不覆盖：连续播多张图片、或切走后（见 SwitchOutAsync）
+            //再切回来时，系统当前壁纸是我们自己设的图，覆盖掉就再也还原不回用户原来的壁纸了
+            if (_snapshot.OldWallpaper == null)
+            {
+                _snapshot.OldWallpaper = oldWallpaper;
+                _snapshot.OldPosition = oldPosition;
+            }
         });
     }
 
@@ -86,10 +90,28 @@ internal class ImgRender : BaseRender
         if (_currentMonitorId == null || _snapshot?.OldWallpaper == null)
             return;
 
-        DesktopWallpaperApi.SetWallpaper(_snapshot.OldWallpaper, _currentMonitorId, _snapshot.OldPosition);
+        try
+        {
+            DesktopWallpaperApi.SetWallpaper(_snapshot.OldWallpaper, _currentMonitorId, _snapshot.OldPosition);
+        }
+        catch (Exception ex)
+        {
+            //旧壁纸文件可能已被删除
+            Debug.WriteLine(ex);
+        }
         _snapshot = null;
         _currentWallpaper = null;
     }
+
+    internal override Task SwitchOutAsync()
+    {
+        //切到视频等壁纸时不还原系统壁纸：还原会触发 Explorer 换壁纸（过渡动画/重绘 WorkerW），
+        //把紧接着挂到桌面底层的播放器窗口盖掉，表现为"视频闪一下就没了"。
+        //新壁纸本来就盖满屏幕，旧壁纸留在快照里，等最终停止时（WallpaperManager 停止流程）再还原
+        return Task.CompletedTask;
+    }
+
+    internal override bool HasPendingRestore => _currentMonitorId != null && _snapshot?.OldWallpaper != null;
 
     internal override async Task Dispose()
     {
