@@ -3,12 +3,12 @@
   "back": "ย้อนกลับ",
   "forward": "ไปข้างหน้า",
   "refresh": "รีเฟรช",
-  "app_name": "LiveWallpaper 3 - Giantapp",
+  "app_name": "Live Wallpaper 3",
   "exit": "ออก",
-  "open_main_panel": "เปิดแผงหลัก",
+  "open_main_panel": "เปิดหน้าต่างหลัก",
   "installNow": "ติดตั้งเลย",
-  "installWebview2Tips": "จำเป็นต้องติดตั้ง Microsoft WebView2 Runtime คลิกข้อความสีน้ำเงินด้านล่างเพื่อติดตั้ง",
-  "setting": "ตั้งค่า",
+  "installWebview2Tips": "ต้องติดตั้ง Microsoft WebView2 Runtime ก่อน คลิกข้อความสีน้ำเงินด้านล่างเพื่อติดตั้ง",
+  "setting": "การตั้งค่า",
   "copy": "คัดลอก",
   "copied": "คัดลอกแล้ว"
 }

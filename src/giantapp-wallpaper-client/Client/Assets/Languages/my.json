@@ -1,14 +1,14 @@
 ﻿{
-  "about": "အကြောင်းအရာ",
+  "about": "အကြောင်း",
   "back": "နောက်သို့",
   "forward": "ရှေ့သို့",
-  "refresh": "ပြန်လည်တင်ရန်",
-  "app_name": "LiveWallpaper 3 - Giantapp",
+  "refresh": "ပြန်ဖွင့်ပါ",
+  "app_name": "Live Wallpaper 3",
   "exit": "ထွက်ပါ",
-  "open_main_panel": "အဓိက ပြားကို ဖွင့်ပါ",
-  "installNow": "ယခုကျင် ထည့်သွင်းပါ",
-  "installWebview2Tips": "Microsoft WebView2 Runtime ကို ထည့်သွင်းရန် လိုအပ်သည်၊ ထည့်သွင်းရန် အောက်မှ အပြာရောင် စာသားကို နှိပ်ပါ။",
-  "setting": "ဆက်တင်များ",
+  "open_main_panel": "ပင်မ မျက်နှာပြင် ဖွင့်ပါ",
+  "installNow": "ယခု ထည့်သွင်းပါ",
+  "installWebview2Tips": "Microsoft WebView2 Runtime ကို ထည့်သွင်းရန် လိုအပ်ပါသည်။ ထည့်သွင်းရန် အောက်မှ အပြာရောင် စာသားကို နှိပ်ပါ။",
+  "setting": "ဆက်တင်",
   "copy": "ကူးယူပါ",
   "copied": "ကူးယူပြီး"
 }

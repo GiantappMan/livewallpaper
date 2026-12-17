@@ -3,12 +3,12 @@
   "back": "Назад",
   "forward": "Вперёд",
   "refresh": "Обновить",
-  "app_name": "Живые обои 3 - Giantapp",
+  "app_name": "Live Wallpaper 3",
   "exit": "Выход",
-  "open_main_panel": "Главная панель",
+  "open_main_panel": "Главное окно",
   "installNow": "Установить сейчас",
-  "installWebview2Tips": "Вам необходимо установить Microsoft WebView2 Runtime, нажмите синий текст ниже, чтобы установить.",
-  "setting": "Настройка",
+  "installWebview2Tips": "Для работы требуется Microsoft WebView2 Runtime. Нажмите на синюю ссылку ниже, чтобы установить его.",
+  "setting": "Настройки",
   "copy": "Копировать",
   "copied": "Скопировано"
 }

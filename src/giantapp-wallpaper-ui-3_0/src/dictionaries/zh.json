@@ -17,12 +17,17 @@
     "encouragementMessage": "开发不易，需要鼓励",
     "feedbackPrompt": "您似乎已经使用该版本一段时间了，有什么问题或反馈想告诉开发者吗？",
     "hub": "社区",
-    "importanceOfFeedback": "您的好评是对我们至关重要",
+    "importanceOfFeedback": "您的好评对我们非常重要",
     "local": "本地",
     "negativeReview": "残忍拒绝",
     "positiveReview": "赏个好评",
     "settings": "设置",
-    "downloads": "下载管理"
+    "downloads": "下载管理",
+    "app_name": "巨应壁纸3",
+    "minimize": "最小化",
+    "maximize": "最大化",
+    "restore": "还原",
+    "close": "关闭"
   },
   "downloads": {
     "title": "下载管理",
@@ -137,7 +142,7 @@
     "upload_failed": "文件未上传",
     "upload_size_limit_exceeded": "文件过大，请直接拷贝到壁纸保存目录",
     "video_player": "视频播放器",
-    "video_player_description": "推荐使用Mpv播放器，以支持更多的视频格式。",
+    "video_player_description": "推荐使用 MPV 播放器，支持更多视频格式。",
     "volume": "音量",
     "wallpaper_type": "壁纸类型",
     "wallpaper_type_animated_img": "动图",
@@ -147,7 +152,10 @@
     "wallpaper_type_playlist": "列表",
     "wallpaper_type_video": "视频",
     "wallpaper_type_web": "网页",
-    "you_can_create_wallpaper": "你可以创建一个壁纸或者修改壁纸扫描目录。"
+    "you_can_create_wallpaper": "你可以创建一个壁纸或者修改壁纸扫描目录。",
+    "filter_all": "全部",
+    "search_placeholder": "搜索壁纸标题...",
+    "clear_filter": "清除筛选"
   },
   "settings": {
     "add_directory": "添加目录",
