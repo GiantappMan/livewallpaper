@@ -288,6 +288,7 @@ public partial class ShellWindow : Window
         webview2.NavigationCompleted += NavigationCompleted;
 
         Show();
+        Activate();
     }
 
     public static void ApplyCustomFolderMapping(Dictionary<string, string> mapping, Microsoft.Web.WebView2.Wpf.WebView2? webview2 = null)

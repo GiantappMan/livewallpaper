@@ -95,7 +95,7 @@ internal class AppService
     #endregion
 
     #region public
-    internal static async Task Init()
+    internal static async Task Init(string? initialShellPath = null)
     {
         //UWP 通过Package.appxmanifest注册启动协议
         if (!UWPHelper.IsRunningAsUwp())
@@ -170,6 +170,7 @@ internal class AppService
         ShellWindow.ClientApi = _apiObject;
         //动态端口的本地开发地址一并放行（未检测到 dev server 时回退 3100，已在列表中）
         var origins = new List<string> {
+            "http://localhost:3000",
             "http://localhost:3001",
             "http://localhost:3100",
             "https://wallpaper.giantapp.cn",
@@ -192,7 +193,15 @@ internal class AppService
         var appearance = Configer.Get<Appearance>() ?? new();
         ApplyTheme(appearance);
 
-        if (_killOldProcess || generalConfig != null && !generalConfig.HideWindow)
+        //启动单实例命名管道监听，接收来自浏览器协议拉起或重复启动的跳转请求
+        SingleInstanceIpc.StartServer(path =>
+        {
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(new Action(() => ShowShell(path)));
+        });
+
+        if (!string.IsNullOrEmpty(initialShellPath))
+            ShowShell(initialShellPath);
+        else if (_killOldProcess || generalConfig != null && !generalConfig.HideWindow)
             ShowShell();
 
         //启动后延迟检查应用更新
