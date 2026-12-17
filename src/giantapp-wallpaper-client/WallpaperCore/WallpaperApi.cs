@@ -708,8 +708,8 @@ public static class WallpaperApi
             string mpvPath = MpvApi.DefaultPlayerPath;
             Process process = new();
             process.StartInfo.FileName = mpvPath;
-            //禁交互：损坏/不完整的文件可能弹窗等待按键，mpv会一直不退出
-            process.StartInfo.Arguments = $"\"{videoPath}\" -o \"{output}\" -vf=scale:500:-1 --no-input-default-bindings";
+            //禁交互：损坏/不完整的文件可能弹窗等待按键，mpv会一直不退出；禁用系统媒体控制避免闪现 SMTC 卡片
+            process.StartInfo.Arguments = $"\"{videoPath}\" -o \"{output}\" -vf=scale:500:-1 --no-input-default-bindings --media-controls=no --input-media-keys=no";
             process.Start();
             //挂进主进程 Job，防孤儿进程锁安装目录文件
             ChildProcessJob.Assign(process);

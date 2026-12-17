@@ -8,6 +8,16 @@ namespace WallpaperCore.Test.Players
     public class MPVPlayerTest
     {
         [TestMethod]
+        public void TestBuildLaunchArgumentsDisablesMediaControls()
+        {
+            var player = new MpvApi(playerPath: "mpv.exe");
+            string args = player.BuildLaunchArguments(@"C:\temp\playlist0.txt");
+            StringAssert.Contains(args, "--media-controls=no");
+            StringAssert.Contains(args, "--input-media-keys=no");
+            StringAssert.Contains(args, "--no-input-default-bindings");
+        }
+
+        [TestMethod]
         public async Task TestLaunch()
         {
             MpvApi? _player = GetPlayer();
