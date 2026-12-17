@@ -48,9 +48,13 @@ function Get-Tokens {
         if (-not $tokens["gitee"] -and $j.gitee)     { $tokens["gitee"]   = $j.gitee }
         if (-not $tokens["gitcode"] -and $j.gitcode) { $tokens["gitcode"] = $j.gitcode }
     }
-    if (-not $tokens["gitee"]) {
+    if (-not $tokens["gitee"] -and (Get-Command gitee.exe -ErrorAction SilentlyContinue)) {
+        $prevEap = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
         $out = & gitee.exe auth token 2>$null
-        if ($LASTEXITCODE -eq 0 -and $out) { $tokens["gitee"] = (($out | Select-Object -First 1)).Trim() }
+        $code = $LASTEXITCODE
+        $ErrorActionPreference = $prevEap
+        if ($code -eq 0 -and $out) { $tokens["gitee"] = (($out | Select-Object -First 1)).Trim() }
     }
     if (-not $tokens["gitcode"]) {
         # gitcode auth token 需交互确认，改读 CLI 落盘登录态（AUTH.md：~/.config/gc/auth.json，0600）
