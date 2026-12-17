@@ -50,6 +50,7 @@ public class DownloadService
     private static SemaphoreSlim semaphore = new(maxParallel, maxParallel);
     private static readonly ConcurrentDictionary<string, CancellationTokenSource> _activeCts = new();
     private static readonly TimeSpan ResponseHeadersTimeout = TimeSpan.FromSeconds(30);
+    private const int MaxRequestAttempts = 5;
 
     static DownloadService()
     {
@@ -83,6 +84,53 @@ public class DownloadService
         int cut = url!.IndexOfAny(new[] { '?', '#' });
         string clean = cut >= 0 ? url.Substring(0, cut) : url;
         return Path.GetExtension(clean);
+    }
+
+    /// <summary>
+    /// 判断是否为可退避重试的瞬时 HTTP 状态码（含 429 Too Many Requests；net462 无该枚举成员，按数值判断）。
+    /// </summary>
+    public static bool IsTransientStatusCode(HttpStatusCode statusCode)
+    {
+        int code = (int)statusCode;
+        return code == 429 || code == 408 || (code >= 500 && code <= 504);
+    }
+
+    private static TimeSpan GetRetryDelay(HttpResponseMessage response, int attempt)
+    {
+        var retryAfter = response.Headers.RetryAfter;
+        if (retryAfter != null)
+        {
+            TimeSpan? serverDelay = retryAfter.Delta
+                ?? (retryAfter.Date.HasValue ? retryAfter.Date.Value - DateTimeOffset.UtcNow : null);
+            if (serverDelay.HasValue)
+            {
+                double ms = Math.Max(500, Math.Min(serverDelay.Value.TotalMilliseconds, 10_000));
+                return TimeSpan.FromMilliseconds(ms);
+            }
+        }
+        return TimeSpan.FromMilliseconds(Math.Min(1500 * attempt, 5000));
+    }
+
+    private static async Task<HttpResponseMessage> GetResponseWithRetryAsync(
+        HttpClient httpClient, string url, string id, CancellationToken cancelToken)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            using var headerTimeoutCts = new CancellationTokenSource(ResponseHeadersTimeout);
+            using var headerLinkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancelToken, headerTimeoutCts.Token);
+            var response = await httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, headerLinkedCts.Token);
+
+            if (response.IsSuccessStatusCode || !IsTransientStatusCode(response.StatusCode) || attempt >= MaxRequestAttempts)
+            {
+                return response;
+            }
+
+            var delay = GetRetryDelay(response, attempt);
+            int statusCode = (int)response.StatusCode;
+            response.Dispose();
+            _logger.Warn($"Download HTTP {statusCode} (attempt {attempt}/{MaxRequestAttempts}), retrying in {delay.TotalMilliseconds:F0}ms: id={id}, url={url}");
+            await Task.Delay(delay, cancelToken);
+        }
     }
     public static int MaxParallel
     {
@@ -190,9 +238,7 @@ public class DownloadService
             acquired = true;
 
             using var httpClient = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-            using var headerTimeoutCts = new CancellationTokenSource(ResponseHeadersTimeout);
-            using var headerLinkedCts = CancellationTokenSource.CreateLinkedTokenSource(taskCts.Token, headerTimeoutCts.Token);
-            using var response = await httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, headerLinkedCts.Token);
+            using var response = await GetResponseWithRetryAsync(httpClient, url, id, taskCts.Token);
             response.EnsureSuccessStatusCode();
 
             var totalBytes = response.Content.Headers.ContentLength ?? 0;

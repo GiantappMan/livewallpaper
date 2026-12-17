@@ -370,8 +370,7 @@ internal static class UpdateService
         //才能拿到 3.1.3-alpha.2 这类完整语义版本，否则与预发布清单比较会被判为更新
         var attr = Assembly.GetExecutingAssembly()
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>();
-        var v = attr?.InformationalVersion;
-        if (!string.IsNullOrWhiteSpace(v))
+        if (attr?.InformationalVersion is { Length: > 0 } v && !string.IsNullOrWhiteSpace(v))
         {
             int plus = v.IndexOf('+');
             return plus > 0 ? v[..plus] : v;

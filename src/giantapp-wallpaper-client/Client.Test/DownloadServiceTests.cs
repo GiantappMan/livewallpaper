@@ -50,4 +50,78 @@ public class DownloadServiceTests
             if (File.Exists(destPath)) File.Delete(destPath);
         }
     }
+
+    [TestMethod]
+    public void IsTransientStatusCode_Covers429And5xx()
+    {
+        Assert.IsTrue(DownloadService.IsTransientStatusCode((HttpStatusCode)429));
+        Assert.IsTrue(DownloadService.IsTransientStatusCode(HttpStatusCode.RequestTimeout));
+        Assert.IsTrue(DownloadService.IsTransientStatusCode(HttpStatusCode.ServiceUnavailable));
+        Assert.IsFalse(DownloadService.IsTransientStatusCode(HttpStatusCode.NotFound));
+        Assert.IsFalse(DownloadService.IsTransientStatusCode(HttpStatusCode.Forbidden));
+    }
+
+    [TestMethod]
+    public async Task DownloadAsync_RetriesOn429AndSucceeds()
+    {
+        using var listener = new HttpListener();
+        int port;
+        var tcp = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        try
+        {
+            tcp.Start();
+            port = ((IPEndPoint)tcp.LocalEndpoint).Port;
+        }
+        finally
+        {
+            tcp.Stop();
+        }
+        string prefix = $"http://127.0.0.1:{port}/";
+        listener.Prefixes.Add(prefix);
+        listener.Start();
+
+        int requestCount = 0;
+        byte[] payload = System.Text.Encoding.UTF8.GetBytes("mock-wallpaper-content");
+        var serverTask = Task.Run(async () =>
+        {
+            while (listener.IsListening)
+            {
+                HttpListenerContext ctx;
+                try { ctx = await listener.GetContextAsync(); }
+                catch { break; }
+
+                int n = Interlocked.Increment(ref requestCount);
+                if (n <= 2)
+                {
+                    ctx.Response.StatusCode = 429;
+                    ctx.Response.Headers["Retry-After"] = "1";
+                    ctx.Response.Close();
+                }
+                else
+                {
+                    ctx.Response.StatusCode = 200;
+                    ctx.Response.ContentLength64 = payload.Length;
+                    await ctx.Response.OutputStream.WriteAsync(payload, 0, payload.Length);
+                    ctx.Response.Close();
+                    break;
+                }
+            }
+        });
+
+        string destPath = Path.Combine(Path.GetTempPath(), $"lw3_dl_429_{Guid.NewGuid():N}.mp4");
+        try
+        {
+            bool ok = await DownloadService.DownloadAsync($"{prefix}wallpaper.mp4", destPath, "test-429-id", "test-429");
+            Assert.IsTrue(ok);
+            Assert.AreEqual(3, requestCount);
+            Assert.IsTrue(File.Exists(destPath));
+            CollectionAssert.AreEqual(payload, File.ReadAllBytes(destPath));
+        }
+        finally
+        {
+            listener.Stop();
+            await serverTask;
+            if (File.Exists(destPath)) File.Delete(destPath);
+        }
+    }
 }

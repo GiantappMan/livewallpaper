@@ -651,7 +651,7 @@ public partial class ShellWindow : Window
         _hubNavInFlight = true;
         try
         {
-            string href = await TryReadHubHrefAsync(frame);
+            string? href = await TryReadHubHrefAsync(frame);
             if (href == null)
                 return;
             UpdateHubUrlModel(href);
@@ -759,7 +759,7 @@ public partial class ShellWindow : Window
             {
                 string b = await frame.ExecuteScriptAsync(
                     "(function(){var e=document.querySelector(\"[aria-label='回到顶部']\");if(!e)return 'null';var r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom].join(',')})()");
-                if (ParseRectScriptResult(b, out var btn))
+                if (ParseRectScriptResult(b, out var btn) && btn != null)
                 {
                     //iframe 相对坐标 → webview 坐标
                     HubBtnRect = new double[4] {
@@ -783,7 +783,7 @@ public partial class ShellWindow : Window
         try
         {
             var inner = System.Text.Json.JsonDocument.Parse(s).RootElement.GetString();
-            if (string.IsNullOrEmpty(inner) || inner == "null")
+            if (inner == null || inner.Length == 0 || inner == "null")
                 return false;
             var p = inner.Split(',');
             if (p.Length != 4)
@@ -810,7 +810,7 @@ public partial class ShellWindow : Window
         var frame = _hubFrame;
         if (frame == null || frame.IsDestroyed() != 0 || _hubFrame != frame)
             return;
-        string href = await TryReadHubHrefAsync(frame);
+        string? href = await TryReadHubHrefAsync(frame);
         if (href == null || _hubFrame != frame)
             return;
         UpdateHubUrlModel(href);
