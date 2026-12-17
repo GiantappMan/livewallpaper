@@ -564,31 +564,46 @@ public class ApiObject
             string destFilePath = Path.Combine(saveDir, wpFileName);
             string metaFilePath = Path.Combine(saveDir, Wallpaper.MetaFolder, metaFileName);
 
-            //下载壁纸
-            bool ok = await DownloadService.DownloadAsync(wallpaperUrl, destFilePath, meta.Id, meta.Title);
-            if (!ok)
-                return false;
-
-            //下载封面，封面允许失败
-            ok = await DownloadService.DownloadAsync(coverUrl, destCoverPath, meta.Id + ".cover", meta.Title + ".Cover", false);
-            if (ok)
-                meta.Cover = coverFileName;
-            meta.CreateTime = DateTime.Now;
-
-            //下载完成后，保存meta
-            File.WriteAllText(metaFilePath, JsonSerializer.Serialize(meta, WallpaperApi.JsonOptitons));
-
-            //写入下载历史
-            DownloadService.AddHistory(new DownloadRecord
+            // 全程占位（直到封面与 meta 落盘后再释放），避免主文件下完但 meta 尚未写入时被枚举误触发截图
+            DownloadingFiles.Begin(destFilePath);
+            try
             {
-                Id = meta.Id,
-                Title = meta.Title ?? string.Empty,
-                FileName = wpFileName,
-                FilePath = destFilePath,
-                TotalBytes = File.Exists(destFilePath) ? new FileInfo(destFilePath).Length : 0,
-                Time = DateTime.Now
-            });
-            return true;
+                //下载壁纸
+                bool ok = await DownloadService.DownloadAsync(wallpaperUrl, destFilePath, meta.Id, meta.Title);
+                if (!ok)
+                    return false;
+
+                //下载封面，封面允许失败
+                if (!string.IsNullOrWhiteSpace(coverUrl))
+                {
+                    ok = await DownloadService.DownloadAsync(coverUrl, destCoverPath, meta.Id + ".cover", meta.Title + ".Cover", false);
+                    if (ok)
+                        meta.Cover = coverFileName;
+                }
+                meta.CreateTime = DateTime.Now;
+
+                //下载完成后，保存meta（封面失败时 .metadata 目录可能尚未创建）
+                string? metaDir = Path.GetDirectoryName(metaFilePath);
+                if (!string.IsNullOrEmpty(metaDir))
+                    Directory.CreateDirectory(metaDir);
+                File.WriteAllText(metaFilePath, JsonSerializer.Serialize(meta, WallpaperApi.JsonOptitons));
+
+                //写入下载历史
+                DownloadService.AddHistory(new DownloadRecord
+                {
+                    Id = meta.Id,
+                    Title = meta.Title ?? string.Empty,
+                    FileName = wpFileName,
+                    FilePath = destFilePath,
+                    TotalBytes = File.Exists(destFilePath) ? new FileInfo(destFilePath).Length : 0,
+                    Time = DateTime.Now
+                });
+                return true;
+            }
+            finally
+            {
+                DownloadingFiles.End(destFilePath);
+            }
         }
         catch (Exception ex)
         {

@@ -367,26 +367,35 @@ public class Wallpaper : ICloneable
             else
             {
                 Meta.Title = FileName;
-                Meta.Cover = $"{fileName}.cover.png";
-                string coverFile_3_1 = Path.Combine(Dir, MetaFolder, Meta.Cover);
-                string newColver = Path.Combine(Dir, MetaFolder, Meta.Cover);
-
-                string currentFolder = Path.GetDirectoryName(Process.GetCurrentProcess().MainModule.FileName);
-                if (!File.Exists(newColver) && FilePath != null)
+                string ext = Path.GetExtension(FileName ?? string.Empty);
+                var resolvedType = ResolveType(ext);
+                if (resolvedType == WallpaperType.Img || resolvedType == WallpaperType.AnimatedImg)
                 {
-                    WallpaperApi.EnsureDir(newColver, true);
-
-                    bool ok = WallpaperApi.TakeScreenshot(FilePath, newColver);
-                    if (!ok)
-                    {
-                        //生成默认cover，否则前端会报错
-                        string defaultImage = Path.Combine(currentFolder, "Assets\\default_cover.webp");
-                        Meta.Cover = "default_cover.webp";
-                        newColver = Path.Combine(Dir, MetaFolder, Meta.Cover);
-                        File.Copy(defaultImage, coverFile_3_1, true);
-                    }
+                    // 图片/动图本身即可作封面，无需拉起 mpv 截图（此前 mpv 对图片易卡满超时）
+                    CoverPath = FilePath;
                 }
-                CoverPath = newColver;
+                else
+                {
+                    Meta.Cover = $"{fileName}.cover.png";
+                    string coverFile_3_1 = Path.Combine(Dir, MetaFolder, Meta.Cover);
+                    bool needGenerate = !File.Exists(coverFile_3_1) || new FileInfo(coverFile_3_1).Length == 0;
+                    if (needGenerate && FilePath != null)
+                    {
+                        WallpaperApi.EnsureDir(coverFile_3_1, true);
+                        bool ok = resolvedType == WallpaperType.Video && WallpaperApi.TakeScreenshot(FilePath, coverFile_3_1);
+                        if (!ok)
+                        {
+                            //生成默认cover，并确保 CoverPath 与实际拷贝目标一致，避免 404 破图
+                            string currentFolder = AppContext.BaseDirectory;
+                            string defaultImage = Path.Combine(currentFolder, "Assets\\default_cover.webp");
+                            if (File.Exists(defaultImage))
+                            {
+                                File.Copy(defaultImage, coverFile_3_1, true);
+                            }
+                        }
+                    }
+                    CoverPath = File.Exists(coverFile_3_1) ? coverFile_3_1 : null;
+                }
             }
             //设置type
             string extension = Path.GetExtension(FileName);

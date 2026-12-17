@@ -704,20 +704,42 @@ public static class WallpaperApi
     {
         try
         {
-            //  .\mpv.exe xx3.mp4  -o out.png  -vf=scale:500:-1
+            if (string.IsNullOrWhiteSpace(videoPath) || !File.Exists(videoPath))
+                return false;
+
+            //  .\mpv.exe xx3.mp4 -o out.png --frames=1 --no-audio --no-config -vf=scale:500:-1
             string mpvPath = MpvApi.DefaultPlayerPath;
-            Process process = new();
+            if (string.IsNullOrWhiteSpace(mpvPath) || !File.Exists(mpvPath))
+                return false;
+
+            using Process process = new();
             process.StartInfo.FileName = mpvPath;
-            //禁交互：损坏/不完整的文件可能弹窗等待按键，mpv会一直不退出；禁用系统媒体控制避免闪现 SMTC 卡片
-            process.StartInfo.Arguments = $"\"{videoPath}\" -o \"{output}\" -vf=scale:500:-1 --no-input-default-bindings --media-controls=no --input-media-keys=no";
+            //仅截取首帧并禁用音频/用户配置/终端/交互：缺失 --frames=1 会试图把整段视频写入同一 png 导致报错或卡死；
+            //不重定向标准输出/错误在无控制台宿主下会让 mpv 挂起至超时；禁用 SMTC 避免闪现媒体卡片
+            process.StartInfo.Arguments = $"\"{videoPath}\" -o \"{output}\" --frames=1 --no-audio --no-config --no-terminal -vf=scale:500:-1 --no-input-default-bindings --media-controls=no --input-media-keys=no";
+            process.StartInfo.UseShellExecute = false;
+            process.StartInfo.CreateNoWindow = true;
+            process.StartInfo.RedirectStandardOutput = true;
+            process.StartInfo.RedirectStandardError = true;
+            process.OutputDataReceived += (_, _) => { };
+            process.ErrorDataReceived += (_, _) => { };
             process.Start();
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
             //挂进主进程 Job，防孤儿进程锁安装目录文件
             ChildProcessJob.Assign(process);
-            //等待必须有上限：本方法在壁纸枚举路径上被调用，无限等待会卡死界面
-            if (!process.WaitForExit(30000))
+            //等待必须有上限：本方法在壁纸枚举路径上被调用，正常截取约 200ms，10s 兜底避免坏文件长时间卡住列表
+            if (!process.WaitForExit(10000))
             {
-                process.Kill();
-                Logger.Warn($"生成封面超时（30s），已终止 mpv：{videoPath}");
+                try { process.Kill(); } catch { }
+                Logger.Warn($"生成封面超时（10s），已终止 mpv：{videoPath}");
+                TryDeleteEmptyOrFailedCover(output);
+                return false;
+            }
+            if (process.ExitCode != 0 || !File.Exists(output) || new FileInfo(output).Length == 0)
+            {
+                Logger.Warn($"mpv 生成封面失败（exit={process.ExitCode}）：{videoPath}");
+                TryDeleteEmptyOrFailedCover(output);
                 return false;
             }
             return true;
@@ -725,8 +747,19 @@ public static class WallpaperApi
         catch (Exception ex)
         {
             Logger.Error(ex, "Failed to take screenshot.");
+            TryDeleteEmptyOrFailedCover(output);
             return false;
         }
+    }
+
+    private static void TryDeleteEmptyOrFailedCover(string output)
+    {
+        try
+        {
+            if (!string.IsNullOrEmpty(output) && File.Exists(output))
+                File.Delete(output);
+        }
+        catch { }
     }
 
     #endregion
