@@ -94,7 +94,7 @@ export function TitleBar({ lang }: { lang?: string }) {
       <div className="flex shrink-0 items-center gap-2.5">
         <img src="/logo.png" alt="" className="h-5 w-5" draggable={false} />
         <span className="text-[15px] font-semibold tracking-tight text-foreground dark:text-slate-200">
-          {dictionary?.["common"]?.app_name || "Live Wallpaper 3"}
+          {dictionary?.["common"]?.app_name || "Giantapp Wallpaper 3"}
         </span>
       </div>
 
