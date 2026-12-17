@@ -23,8 +23,7 @@ export function ThemeWrapper({
             )}
             style={
                 {
-                    // "--radius": `${defaultTheme ? 0.5 : config.radius}rem`,
-                    "--radius": `${0.5}rem`,
+                    "--radius": `${0.75}rem`,
                 } as React.CSSProperties
             }
         >

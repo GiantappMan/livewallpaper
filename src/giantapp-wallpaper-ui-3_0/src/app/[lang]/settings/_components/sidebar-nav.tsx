@@ -91,13 +91,13 @@ export function SidebarNav({ className, lang, ...props }: React.HTMLAttributes<H
   });
 
   return (
-    <aside className="flex flex-col gap-4 px-4 py-6 text-sm font-medium">
+    <aside className="flex flex-col gap-1.5 px-3 py-5 text-sm font-medium">
       {items.map((item) => (
         <Link
           key={item.href}
-          className={`flex items-center gap-3 rounded-lg px-3 py-2 transition-all ${item.current
-            ? "text-zinc-900 bg-zinc-200 dark:bg-zinc-700 dark:text-zinc-50"
-            : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50 hover:bg-zinc-200 dark:hover:bg-zinc-700"
+          className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 border transition-all duration-200 ${item.current
+            ? "bg-primary/15 text-primary border-primary/25"
+            : "border-transparent text-muted-foreground hover:text-foreground hover:bg-foreground/[0.06]"
             }`}
           href={item.href}
         >

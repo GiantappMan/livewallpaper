@@ -15,13 +15,26 @@ interface Props {
 function CreateWallpaperButton({ createWallpaper, createList }: Props) {
   const dictionary = useAtomValue(langDictAtom);
     return (
-        <div className="flex w-full h-full hover:text-primary justify-center items-center">
-            <div className="flex justify-center items-center space-x-4">
-                <Button title={dictionary['local'].create_wallpaper} variant="link" className="flex items-center transform transition-transform duration-300 hover:scale-125" onClick={() => createWallpaper()}>
+        <div className="flex w-full h-full justify-center items-center p-3">
+            <div className="flex justify-center items-center gap-3">
+                <Button
+                    title={dictionary['local'].create_wallpaper}
+                    variant="ghost"
+                    className="flex h-auto flex-col items-center gap-1.5 rounded-xl px-4 py-3 text-muted-foreground hover:bg-primary/10 hover:text-primary transition-all duration-200"
+                    onClick={() => createWallpaper()}
+                >
                     <WallpaperIcon className="h-5 w-5" />
+                    <span className="text-xs font-medium">{dictionary['local'].create_wallpaper}</span>
                 </Button>
-                <Button title={dictionary['local'].create_playlist} variant="link" className="flex items-center transform transition-transform duration-300 hover:scale-125" onClick={() => createList()}>
+                <div className="h-8 w-px bg-border/70" />
+                <Button
+                    title={dictionary['local'].create_playlist}
+                    variant="ghost"
+                    className="flex h-auto flex-col items-center gap-1.5 rounded-xl px-4 py-3 text-muted-foreground hover:bg-primary/10 hover:text-primary transition-all duration-200"
+                    onClick={() => createList()}
+                >
                     <ListPlus className="h-5 w-5" />
+                    <span className="text-xs font-medium">{dictionary['local'].create_playlist}</span>
                 </Button>
             </div>
         </div>

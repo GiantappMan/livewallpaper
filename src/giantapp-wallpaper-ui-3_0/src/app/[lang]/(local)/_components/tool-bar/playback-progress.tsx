@@ -87,10 +87,10 @@ const PlaybackProgress = ({ screenIndex }: { screenIndex?: number }) => {
         return () => clearInterval(timer); // cleanup on component unmount
     }, [isPaused, lastSetTime, screenIndex]);
 
-    return <div className="flex items-center justify-between text-xs w-full select-none">
-        <div className="text-primary-600 dark:text-primary-400">{time}</div>
-        <VideoSlider max={100} min={0} step={1} value={[progress]} className="w-full h-1 mx-4 rounded" onValueChange={handleDrag} />
-        <div className="text-primary-600 dark:text-primary-400">{totalTime}</div>
+    return <div className="flex items-center justify-between text-[11px] font-mono tabular-nums w-full select-none">
+        <div className="text-muted-foreground min-w-[36px] text-end">{time}</div>
+        <VideoSlider max={100} min={0} step={1} value={[progress]} className="w-full h-3 mx-3" onValueChange={handleDrag} />
+        <div className="text-muted-foreground min-w-[36px]">{totalTime}</div>
     </div>
 }
 

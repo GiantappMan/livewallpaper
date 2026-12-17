@@ -39,7 +39,6 @@ export default async function Root({
           "min-h-screen bg-background font-sans antialiased"
         )}
       >
-        <TitleBar />
         <Providers
           lang={lang}
           dictionary={dictionary}
@@ -49,12 +48,13 @@ export default async function Root({
           disableTransitionOnChange
         >
           <ThemeWrapper>
-            <div className="flex h-[calc(100vh-3rem)] bg-background">
+            <TitleBar lang={lang} />
+            <div className="flex h-[calc(100vh-2.75rem)] bg-background">
               <SideMenu lang={lang} />
 
               {/* Content area */}
-              <div className="flex flex-1 flex-col overflow-hidden border text-card-foreground shadow ml-1 rounded-l-lg rounded-bl-none">
-                <main>
+              <div className="app-ambient-canvas relative flex flex-1 flex-col overflow-hidden bg-card/45 dark:bg-[#0e0f13] text-card-foreground">
+                <main className="h-full">
                   {children}
                   <RatingDialog />
                 </main>

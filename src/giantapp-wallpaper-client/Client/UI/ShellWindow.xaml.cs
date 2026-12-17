@@ -11,10 +11,12 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Threading;
 
 namespace GiantappWallpaper;
@@ -144,6 +146,35 @@ public partial class ShellWindow : Window
         StateChanged += ShellWindow_StateChanged;
         //WindowState 可能在订阅前被恢复成最大化，同步一次按钮状态
         UpdateWindowButtonsState();
+    }
+
+    //Windows 11 原生圆角窗口与 DWM 阴影（WindowChrome GlassFrameThickness=0 会禁用默认圆角，需显式请求）
+    private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+    private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+    private const int DWMWCP_ROUND = 2;
+
+    [DllImport("dwmapi.dll", PreserveSig = true)]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        try
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero)
+                return;
+
+            int cornerPreference = DWMWCP_ROUND;
+            DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPreference, sizeof(int));
+
+            int useDark = IsDarkMode ? 1 : 0;
+            DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref useDark, sizeof(int));
+        }
+        catch (Exception ex)
+        {
+            _logger.Debug(ex, "Failed to apply DWM rounded corners.");
+        }
     }
 
     #region public

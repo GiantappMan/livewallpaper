@@ -26,9 +26,9 @@ public partial class CommunityNavWindow : Window
     private const double NavHeight = 32;
     //窗口四周留 4px 命中余量
     private const double WindowPadding = 4;
-    //web 标题栏行高（布局里 3rem）与标题（logo+头像）之后的起始 x
-    private const double TitleBarHeight = 48;
-    private const double TitleBarOffsetX = 112;
+    //web 标题栏行高（TitleBar h-[44px]）与标题（ps-[18px] + 20px logo + 10px gap + 标题文字 ~69px）之后的起始 x，留足约 18px 呼吸间距
+    private const double TitleBarHeight = 44;
+    private const double TitleBarOffsetX = 136;
     private const int GWL_EXSTYLE = -20;
     private const int WS_EX_NOACTIVATE = 0x08000000;
     private const int WS_EX_TOOLWINDOW = 0x00000080;

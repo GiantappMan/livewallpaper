@@ -128,7 +128,7 @@ const DownloadsPage = () => {
         failed: dict.failed,
     };
 
-    return <div className="p-4 md:p-6 space-y-6 overflow-y-auto max-h-[calc(100vh-3rem)]">
+    return <div className="p-4 md:p-6 space-y-6 overflow-y-auto max-h-[calc(100vh-2.75rem)]">
         <div className="flex items-center justify-between">
             <h1 className="text-xl font-semibold">{dict.title}</h1>
             <AlertDialog>
@@ -155,13 +155,13 @@ const DownloadsPage = () => {
         <section className="space-y-2">
             <h2 className="text-sm font-medium text-muted-foreground">{dict.active}</h2>
             {sessionItems.length === 0 ?
-                <div className="flex flex-col items-center justify-center rounded-lg border border-dashed py-10 text-muted-foreground">
-                    <InboxIcon className="h-8 w-8 mb-2" />
+                <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border/80 bg-card/40 backdrop-blur-md py-10 text-muted-foreground">
+                    <InboxIcon className="h-8 w-8 mb-2 opacity-70" />
                     <span className="text-sm">{dict.no_active_downloads}</span>
                 </div>
                 : sessionItems.map((item) => {
                     const state = getItemState(item);
-                    return <div key={item.id} className="flex items-center gap-3 rounded-lg border p-3">
+                    return <div key={item.id} className="flex items-center gap-3 rounded-xl border border-border/70 bg-card/65 backdrop-blur-md p-3.5 shadow-sm">
                         <ArrowDownTrayIcon className="h-5 w-5 shrink-0 text-muted-foreground" />
                         <div className="flex-1 min-w-0 space-y-1.5">
                             <div className="flex items-center justify-between gap-2 text-sm">
@@ -186,12 +186,12 @@ const DownloadsPage = () => {
         <section className="space-y-2">
             <h2 className="text-sm font-medium text-muted-foreground">{dict.history}</h2>
             {(!history || history.length === 0) ?
-                <div className="flex flex-col items-center justify-center rounded-lg border border-dashed py-10 text-muted-foreground">
-                    <InboxIcon className="h-8 w-8 mb-2" />
+                <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border/80 bg-card/40 backdrop-blur-md py-10 text-muted-foreground">
+                    <InboxIcon className="h-8 w-8 mb-2 opacity-70" />
                     <span className="text-sm">{dict.no_history}</span>
                 </div>
                 : history.map((record) => (
-                    <div key={`${record.id}-${record.time}`} className="flex items-center gap-3 rounded-lg border p-3">
+                    <div key={`${record.id}-${record.time}`} className="flex items-center gap-3 rounded-xl border border-border/70 bg-card/65 backdrop-blur-md p-3.5 shadow-sm transition-colors hover:border-primary/35">
                         <div className="flex-1 min-w-0">
                             <div className="truncate text-sm font-medium" title={record.title || record.fileName}>
                                 {record.title || record.fileName}

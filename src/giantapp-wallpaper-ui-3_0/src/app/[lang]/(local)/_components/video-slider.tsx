@@ -20,11 +20,11 @@ const VideoSlider = React.forwardRef<
       onMouseLeave={() => setIsHovered(false)}
       {...props}
     >
-      <SliderPrimitive.Track className="relative  cursor-pointer h-full w-full grow overflow-hidden rounded-full bg-primary/20">
-        <SliderPrimitive.Range className="absolute h-full bg-primary" />
+      <SliderPrimitive.Track className="relative cursor-pointer h-[6px] w-full grow overflow-hidden rounded-full bg-foreground/15 dark:bg-white/[0.14]">
+        <SliderPrimitive.Range className="absolute h-full rounded-full bg-primary" />
       </SliderPrimitive.Track>
       {isHovered && (
-        <SliderPrimitive.Thumb className="block cursor-pointer h-4 w-4 rounded-full border border-primary/50 bg-primary-foreground shadow transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50" />
+        <SliderPrimitive.Thumb className="block cursor-pointer h-3.5 w-3.5 rounded-full border-2 border-primary bg-background shadow-md transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50" />
       )}
     </SliderPrimitive.Root>
   )

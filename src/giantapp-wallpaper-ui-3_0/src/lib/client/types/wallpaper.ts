@@ -152,6 +152,9 @@ export function getWallpaperTypeString(dictionary: any, type?: WallpaperType) {
     case WallpaperType.Img:
       key = 'img';
       break;
+    case WallpaperType.AnimatedImg:
+      key = 'animated_img';
+      break;
     case WallpaperType.Video:
       key = 'video';
       break;
