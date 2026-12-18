@@ -28,8 +28,8 @@ public class WindowStateChecker
     private static readonly Logger _logger = LogManager.GetCurrentClassLogger();
     private readonly Dictionary<string, WindowState> _globalCacheScreenState = new();
     private List<IntPtr> _checkHandles = new();//等待检查的窗口
-    //正在检查中
-    private bool _isChecking = false;
+    //串行化遮挡检测：定时器拍子不重叠，外部 CheckNow 可同步拿到最新状态
+    private readonly object _checkLock = new();
 
     //是否已锁屏
     private static bool _isLocked = false;
@@ -113,10 +113,29 @@ public class WindowStateChecker
 
     private void CheckWindowState(object source, ElapsedEventArgs e)
     {
-        if (_isChecking)
+        if (!Monitor.TryEnter(_checkLock))
             return;
+        try
+        {
+            CheckWindowStateCore();
+        }
+        finally
+        {
+            Monitor.Exit(_checkLock);
+        }
+    }
 
-        _isChecking = true;
+    //立即执行一轮遮挡检测（如分辨率切换后同步最新遮挡状态）
+    public void CheckNow()
+    {
+        lock (_checkLock)
+        {
+            CheckWindowStateCore();
+        }
+    }
+
+    private void CheckWindowStateCore()
+    {
         try
         {
             if (WindowStateChanged != null)
@@ -199,10 +218,6 @@ public class WindowStateChecker
         catch (Exception ex)
         {
             _logger.Error(ex, "CheckWindowState");
-        }
-        finally
-        {
-            _isChecking = false;
         }
     }
     #endregion

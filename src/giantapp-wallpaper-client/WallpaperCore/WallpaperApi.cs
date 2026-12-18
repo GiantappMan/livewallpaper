@@ -16,6 +16,7 @@ public static class WallpaperApi
 {
     static readonly System.Timers.Timer _timer = new(1000);
     static readonly WindowStateChecker _windowStateChecker = new(_timer);
+    static readonly SemaphoreSlim _displayRefreshLock = new(1, 1);
 
     #region properties
 
@@ -51,6 +52,8 @@ public static class WallpaperApi
         System.Diagnostics.Debug.WriteLine($"{state},{targetScreen.DeviceName}");
         Logger.Info($"{state},{targetScreen.DeviceName}");
         var screenIndex = GetScreens().ToList().FindIndex(x => x.DeviceName == targetScreen.DeviceName);
+        if (screenIndex < 0)
+            return;
         var manger = GetRunningManager((uint)screenIndex);
         manger.SetScreenMaximized(state == WindowStateChecker.WindowState.Maximized);
     }
@@ -342,15 +345,77 @@ public static class WallpaperApi
     //    //RunningWallpapers.TryRemove(screenIndex, out _);
     //}
 
+    //显示器插拔或分辨率变化：优先原地校准现有壁纸窗口位置与尺寸，避免无故重启播放器导致切屏闪烁
+    public static async Task RefreshDisplayAsync()
+    {
+        await _displayRefreshLock.WaitAsync();
+        try
+        {
+            //先刷新一次全屏/遮挡状态，避免刚进入或刚退出独占全屏时读到滞后状态
+            _windowStateChecker.CheckNow();
+
+            var screens = GetScreens();
+            var entries = RunningWallpapers.ToArray();
+
+            foreach (var entry in entries)
+            {
+                uint screenIndex = entry.Key;
+                var manager = entry.Value;
+                var screen = GetScreen(screenIndex, screens);
+
+                if (screen == null)
+                {
+                    //该序号对应的显示器已拔出，彻底停掉并清理
+                    await manager.StopAndWaitAsync();
+                    RunningWallpapers.TryRemove(screenIndex, out _);
+                    continue;
+                }
+
+                if (manager.Wallpaper == null)
+                    continue;
+
+                await manager.OnDisplayChangedAsync(screen.Bounds);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.Error(ex, "RefreshDisplayAsync");
+        }
+        finally
+        {
+            _displayRefreshLock.Release();
+        }
+    }
+
     //重新关闭播放当前壁纸
-    public static Task RePlayWallpaper()
+    public static async Task RePlayWallpaper()
     {
         //获取快照
         var snap = GetSnapshot();
-        //关闭所有壁纸
-        StopWallpaper();
+        //等待所有壁纸彻底停止后再恢复，避免旧播放器未退出就启动新实例
+        await StopWallpaperAsync();
         //恢复快照
-        return RestoreFromSnapshot(snap);
+        await RestoreFromSnapshot(snap);
+    }
+
+    private static async Task StopWallpaperAsync(params int[] screenIndexs)
+    {
+        if (screenIndexs.Length == 0)
+        {
+            foreach (var entry in RunningWallpapers.ToArray())
+            {
+                await entry.Value.StopAndWaitAsync();
+            }
+            return;
+        }
+
+        foreach (var screenIndex in screenIndexs)
+        {
+            if (screenIndex < 0)
+                continue;
+            var manger = GetRunningManager((uint)screenIndex);
+            await manger.StopAndWaitAsync();
+        }
     }
 
     //public static void StopNoScreenWallpaper()
@@ -644,10 +709,13 @@ public static class WallpaperApi
             Settings = snapshot.ApiSettings;
             foreach (var item in snapshot.Data)
             {
-                var manager = new WallpaperManager(item.SnapshotData);
-                if (item.Wallpaper == null)
+                if (item.Wallpaper == null || item.Wallpaper.RunningInfo.ScreenIndexes.Length == 0)
                     continue;
                 var screenIndex = item.Wallpaper.RunningInfo.ScreenIndexes[0];
+                WallpaperManager? customManager = RunningWallpapers.ContainsKey(screenIndex)
+                    ? null
+                    : new WallpaperManager(item.SnapshotData);
+                var manager = GetRunningManager(screenIndex, customManager);
 
                 var volume = screenIndex == Settings.AudioSourceIndex ? Settings.Volume : 0;
                 manager.SetVolume(volume);

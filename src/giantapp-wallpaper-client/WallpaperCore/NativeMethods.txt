@@ -25,3 +25,7 @@ IsWindowVisible
 DwmGetWindowAttribute
 GetClassName
 IsIconic
+IsWindow
+EnumChildWindows
+GetWindowThreadProcessId
+GetAncestor

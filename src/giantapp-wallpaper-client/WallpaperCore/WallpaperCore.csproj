@@ -45,5 +45,8 @@
       <CopyToOutputDirectory>Never</CopyToOutputDirectory>
     </None>
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="WallpaperCore.Test" />
+  </ItemGroup>
   <Import Project="..\Player.Shared\Player.Shared.projitems" Label="Shared" />
 </Project>

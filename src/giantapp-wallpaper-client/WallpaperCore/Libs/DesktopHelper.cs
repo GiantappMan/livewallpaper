@@ -34,11 +34,10 @@ public static class DeskTopHelper
         }
     }
 
-    public static IntPtr GetWorkerW()
+    private static HWND FindWorkerW()
     {
         HWND workerw = HWND.Null;
-        CreateWorkerW();
-        var enumWindowResult = PInvoke.EnumWindows(new Windows.Win32.UI.WindowsAndMessaging.WNDENUMPROC((tophandle, topparamhandle) =>
+        PInvoke.EnumWindows(new Windows.Win32.UI.WindowsAndMessaging.WNDENUMPROC((tophandle, topparamhandle) =>
      {
          var shelldll_defview = PInvoke.FindWindowEx(tophandle,
                                      HWND.Null,
@@ -67,7 +66,6 @@ public static class DeskTopHelper
                                       "WorkerW",
                                      null);
 
-             var _desktopWorkerw = tophandle;
              return false;
          }
 
@@ -82,7 +80,114 @@ public static class DeskTopHelper
                 workerw = PInvoke.FindWindowEx(progman, HWND.Null, "WorkerW", null);
         }
 
-        return workerw.Value;
+        return workerw;
+    }
+
+    public static IntPtr GetWorkerW()
+    {
+        CreateWorkerW();
+        return FindWorkerW().Value;
+    }
+
+    public static bool IsValidWindow(IntPtr handler)
+    {
+        return handler != IntPtr.Zero && PInvoke.IsWindow(new HWND(handler));
+    }
+
+    //查找已挂载到 WorkerW 下且属于指定进程的窗口句柄（用于快照恢复后回找 mpv 窗口）
+    public static IntPtr FindDesktopChildWindowByProcessId(int processId)
+    {
+        if (processId <= 0)
+            return IntPtr.Zero;
+
+        var worker = FindWorkerW();
+        if (worker.IsNull)
+            return IntPtr.Zero;
+
+        HWND found = HWND.Null;
+        PInvoke.EnumChildWindows(worker, new Windows.Win32.UI.WindowsAndMessaging.WNDENUMPROC((child, _) =>
+        {
+            uint childPid;
+            unsafe
+            {
+                PInvoke.GetWindowThreadProcessId(child, &childPid);
+            }
+            if (childPid == (uint)processId)
+            {
+                found = child;
+                return false;
+            }
+            return true;
+        }), new LPARAM());
+
+        return found.Value;
+    }
+
+    //屏幕分辨率/布局变化时原地校准窗口位置与父窗口：不触发 0x052C、不隐藏移出屏幕、不重启播放器
+    public static bool EnsureWindowOnDesktop(IntPtr handler, Rectangle bounds)
+    {
+        if (!IsValidWindow(handler))
+            return false;
+
+        //优先复用已存在的 WorkerW，避免无故发送 0x052C 引起桌面重绘
+        var worker = FindWorkerW();
+        if (worker.IsNull)
+            worker = new HWND(GetWorkerW());
+        if (worker.IsNull)
+            return false;
+
+        var hwnd = new HWND(handler);
+        //mpv 窗口经 BorderlessWindow 处理后不带 WS_CHILD，GetParent 会返回 0；
+        //必须用 GetAncestor(GA_PARENT) 才能准确判断是否仍挂在目标 WorkerW 下
+        var currentParent = PInvoke.GetAncestor(hwnd, Windows.Win32.UI.WindowsAndMessaging.GET_ANCESTOR_FLAGS.GA_PARENT);
+        bool alreadyParented = currentParent == worker;
+
+        if (alreadyParented)
+        {
+            if (PInvoke.GetWindowRect(hwnd, out var curRect) &&
+                curRect.left == bounds.Left &&
+                curRect.top == bounds.Top &&
+                curRect.right == bounds.Right &&
+                curRect.bottom == bounds.Bottom)
+            {
+                //父窗口和矩形都完全一致，直接跳过，零闪烁
+                return true;
+            }
+        }
+        else
+        {
+            BorderlessWindow(hwnd);
+            var res = HWND.Null;
+            int attempts = 0;
+            const int maxAttempts = 20;
+            while (res.IsNull && attempts < maxAttempts)
+            {
+                res = PInvoke.SetParent(hwnd, worker);
+                if (res.IsNull)
+                    System.Threading.Thread.Sleep(50);
+                attempts++;
+            }
+
+            if (res.IsNull)
+            {
+                _logger.Warn($"EnsureWindowOnDesktop SetParent failed {handler} worker:{worker}");
+                return false;
+            }
+        }
+
+        Span<Point> points = new Point[2];
+        points[0] = new Point(bounds.X, bounds.Y);
+        points[1] = new Point(bounds.Right, bounds.Bottom);
+        PInvoke.MapWindowPoints(HWND.Null, worker, points);
+
+        var tmpBounds = new Rectangle(points[0].X, points[0].Y, points[1].X - points[0].X, points[1].Y - points[0].Y);
+        const Windows.Win32.UI.WindowsAndMessaging.SET_WINDOW_POS_FLAGS flags =
+            Windows.Win32.UI.WindowsAndMessaging.SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE |
+            Windows.Win32.UI.WindowsAndMessaging.SET_WINDOW_POS_FLAGS.SWP_NOZORDER;
+        _ = PInvoke.SetWindowPos(hwnd, HWND.Null, tmpBounds.X, tmpBounds.Y, tmpBounds.Width, tmpBounds.Height, flags);
+
+        _logger.Info($"EnsureWindowOnDesktop {handler} worker:{worker} reparented:{!alreadyParented} bounds:{bounds} tmpBounds:{tmpBounds}");
+        return true;
     }
 
     public static bool SendHandleToDesktopBottom(IntPtr handler, Rectangle? bounds)

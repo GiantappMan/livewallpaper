@@ -82,8 +82,10 @@ internal class VideoRender : BaseRender
             //动图和播放列表（暂时）用mpv支持
             if (_playerApi?.GetType() != typeof(MpvApi))
             {
-                //切换播放器类型了
+                //切换播放器类型了，等旧进程退出再创建新实例，避免残留窗口叠加
+                var oldProcess = _playerApi?.Process;
                 _playerApi?.Stop();
+                await WaitForExitAsync(oldProcess);
                 _playerApi = new MpvApi(_snapshot?.IPCServerName, _snapshot?.PId, _snapshot?.ProcessName);
             }
         }
@@ -94,7 +96,9 @@ internal class VideoRender : BaseRender
                     if (_playerApi?.GetType() != typeof(MpvApi))
                     {
                         //切换播放器类型了
+                        var oldProcess = _playerApi?.Process;
                         _playerApi?.Stop();
+                        await WaitForExitAsync(oldProcess);
                         _playerApi = null;
                     }
 
@@ -104,7 +108,9 @@ internal class VideoRender : BaseRender
                     if (_playerApi?.GetType() != typeof(VideoPlayerApi))
                     {
                         //切换播放器类型了
+                        var oldProcess = _playerApi?.Process;
                         _playerApi?.Stop();
+                        await WaitForExitAsync(oldProcess);
                         _playerApi = null;
                     }
 
@@ -148,7 +154,7 @@ internal class VideoRender : BaseRender
             mpvApi.SetLoopFile(playlist.Length <= 1);
         }
 
-        if (!_playerApi.ProcessLaunched)
+        if (!_playerApi.IsRunning)
         {
             await _playerApi.LaunchAsync(playlistPath);
             var bounds = WallpaperApi.GetScreen(screenIndex)?.Bounds;
@@ -186,19 +192,34 @@ internal class VideoRender : BaseRender
         }
     }
 
+    internal override async Task<bool> OnDisplayChangedAsync(Rectangle bounds)
+    {
+        if (_latestWallpaper == null)
+            return true;
+
+        if (_playerApi == null || !_playerApi.IsRunning)
+            return false;
+
+        var hwnd = _playerApi.ResolveMainHandle();
+        if (hwnd == IntPtr.Zero)
+            return false;
+
+        return await Task.Run(() => DeskTopHelper.EnsureWindowOnDesktop(hwnd, bounds));
+    }
+
     internal override void Resume()
     {
         if (_latestWallpaper == null)
             return;
 
-        if (_playerApi?.Process == null || _playerApi.Process.HasExited)
+        if (_playerApi == null || !_playerApi.IsRunning)
         {
             //检查进程是不是崩了
             //有些情况下电脑锁屏自动杀进程
             _ = Play(_latestWallpaper);
         }
         else
-            _playerApi?.Resume();
+            _playerApi.Resume();
     }
 
     internal override double GetDuration()

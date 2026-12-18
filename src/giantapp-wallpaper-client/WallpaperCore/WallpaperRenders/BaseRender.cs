@@ -119,4 +119,10 @@ public abstract class BaseRender
 
     //是否还欠着一次系统壁纸还原（切走时延后了还原，最终停止时要补上）
     internal virtual bool HasPendingRestore => false;
+
+    //显示器分辨率/布局变化时原地调整窗口；返回 false 表示无法原地调整，需要上层重新 Play
+    internal virtual Task<bool> OnDisplayChangedAsync(Rectangle bounds)
+    {
+        return Task.FromResult(true);
+    }
 }

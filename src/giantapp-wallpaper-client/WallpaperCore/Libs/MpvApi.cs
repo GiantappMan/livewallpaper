@@ -20,6 +20,28 @@ public class MpvApi : IVideoApi
     public string? IPCServerName { get; private set; }
     public Process? Process { get; private set; }
     public bool ProcessLaunched { get; private set; }
+    public bool IsRunning
+    {
+        get
+        {
+            if (!ProcessLaunched || Process == null)
+                return false;
+            try
+            {
+                if (Process.HasExited)
+                {
+                    ProcessLaunched = false;
+                    return false;
+                }
+                return true;
+            }
+            catch (InvalidOperationException)
+            {
+                ProcessLaunched = false;
+                return false;
+            }
+        }
+    }
     public string PlayerPath { get; set; } = string.Empty;
     public static string DefaultPlayerPath { get; set; } = string.Empty;
     public uint Volume { get; set; } = 0;
@@ -60,6 +82,19 @@ public class MpvApi : IVideoApi
                     {
                         ProcessLaunched = false;
                     }
+                    else
+                    {
+                        try
+                        {
+                            Process.EnableRaisingEvents = true;
+                            Process.Exited += (s, e) => ProcessLaunched = false;
+                        }
+                        catch (Exception ex)
+                        {
+                            _logger.Warn(ex, "Failed to subscribe mpv exit event.");
+                        }
+                        MainHandle = DeskTopHelper.FindDesktopChildWindowByProcessId(Process.Id);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -89,8 +124,7 @@ public class MpvApi : IVideoApi
     {
         try
         {
-            Process?.CloseMainWindow();
-            Process?.Dispose();
+            TerminatePreviousProcess();
 
             Process = new Process
             {
@@ -187,6 +221,36 @@ public class MpvApi : IVideoApi
         args.Append("--input-media-keys=no ");
 
         return args.ToString();
+    }
+
+    public IntPtr ResolveMainHandle()
+    {
+        if (DeskTopHelper.IsValidWindow(MainHandle))
+            return MainHandle;
+
+        if (!IsRunning || Process == null)
+        {
+            MainHandle = IntPtr.Zero;
+            return IntPtr.Zero;
+        }
+
+        var found = DeskTopHelper.FindDesktopChildWindowByProcessId(Process.Id);
+        if (found == IntPtr.Zero)
+        {
+            try
+            {
+                Process.Refresh();
+                if (DeskTopHelper.IsValidWindow(Process.MainWindowHandle))
+                    found = Process.MainWindowHandle;
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn(ex, "Failed to refresh mpv MainWindowHandle.");
+            }
+        }
+
+        MainHandle = found;
+        return MainHandle;
     }
 
     public void Quit()
@@ -315,6 +379,37 @@ public class MpvApi : IVideoApi
     #endregion
 
     #region private
+    //启动新 mpv 前确保旧进程彻底退出：挂载到 WorkerW 的无边框窗口不响应 CloseMainWindow，
+    //若不等待/强杀，旧进程会残留在新壁纸背后导致切屏或重启时闪现旧画面
+    private void TerminatePreviousProcess()
+    {
+        var oldProcess = Process;
+        Process = null;
+        MainHandle = IntPtr.Zero;
+        if (oldProcess == null)
+            return;
+
+        try
+        {
+            if (!oldProcess.HasExited)
+            {
+                if (!oldProcess.WaitForExit(300))
+                {
+                    oldProcess.Kill();
+                    oldProcess.WaitForExit(1000);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn(ex, "Failed to terminate previous mpv process.");
+        }
+        finally
+        {
+            oldProcess.Dispose();
+        }
+    }
+
     private object? SendMessage(string? serverName, params object[] command)
     {
         if (serverName == null)

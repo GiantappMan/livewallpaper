@@ -113,6 +113,26 @@ internal class ImgRender : BaseRender
 
     internal override bool HasPendingRestore => _currentMonitorId != null && _snapshot?.OldWallpaper != null;
 
+    internal override async Task<bool> OnDisplayChangedAsync(Rectangle bounds)
+    {
+        if (_currentWallpaper == null || _currentWallpaper.RunningInfo.ScreenIndexes.Length == 0)
+            return true;
+
+        uint screenIndex = _currentWallpaper.RunningInfo.ScreenIndexes[0];
+        var currentScreen = WallpaperApi.GetScreen(screenIndex);
+        if (currentScreen == null)
+            return true;
+
+        //仅在显示器顺序变化（对应 monitorId 改变）时重新应用静态壁纸；同显示器分辨率变化由系统自带缩放处理
+        var monitorId = DesktopWallpaperApi.GetMonitoryId(currentScreen);
+        if (!string.IsNullOrEmpty(monitorId) && monitorId != _currentMonitorId)
+        {
+            await Play(_currentWallpaper);
+        }
+
+        return true;
+    }
+
     internal override async Task Dispose()
     {
         if (_currentWallpaper == null)

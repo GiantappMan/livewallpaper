@@ -356,6 +356,22 @@ public class PlaylistRender : BaseRender
 
     internal override bool HasPendingRestore => _renders.Any(m => m.HasPendingRestore);
 
+    internal override async Task<bool> OnDisplayChangedAsync(Rectangle bounds)
+    {
+        await _playLock.WaitAsync();
+        try
+        {
+            if (_currentRender == null)
+                return true;
+
+            return await _currentRender.OnDisplayChangedAsync(bounds);
+        }
+        finally
+        {
+            _playLock.Release();
+        }
+    }
+
     internal override async Task Dispose()
     {
         StopTimer();

@@ -48,13 +48,20 @@ internal class AppService
         //ScreenChanged
         SystemEvents.DisplaySettingsChanged += (s, e) =>
         {
-            Debouncer.Shared.Delay(() =>
+            Debouncer.Shared.Delay(async () =>
             {
-                //拔插显示器，分辨率修改
-                WallpaperApi.RePlayWallpaper();
-                SaveSnapshot();
-                _apiObject.TriggerRefreshPageEvent();
-            }, 1000);
+                try
+                {
+                    //拔插显示器，分辨率修改：优先原地校准窗口，避免无故重启播放器导致全屏切回桌面闪屏
+                    await WallpaperApi.RefreshDisplayAsync();
+                    SaveSnapshot();
+                    _apiObject.TriggerRefreshPageEvent();
+                }
+                catch (Exception ex)
+                {
+                    _logger.Error(ex, "DisplaySettingsChanged");
+                }
+            }, 300);
         };
 
         //用户锁屏

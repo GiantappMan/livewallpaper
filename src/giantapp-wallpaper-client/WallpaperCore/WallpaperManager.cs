@@ -13,16 +13,26 @@ public class WallpaperManagerSnapshot
 //管理一个屏幕的壁纸播放
 public class WallpaperManager
 {
-    readonly BaseRender[] _renders = new BaseRender[] { new VideoRender(), new ImgRender(), new PlaylistRender(WallpaperApi.Timer), new WebRender() };
+    readonly BaseRender[] _renders;
     BaseRender? _currentRender;
     //串行化播放/停止：连点或与定时器交错时，前一次切换没收尾后一次就开始会互相踩
     readonly SemaphoreSlim _switchLock = new(1, 1);
 
     readonly Logger _logger = LogManager.GetCurrentClassLogger();
     WallpaperCoveredBehavior _currentCoveredBehavior = WallpaperCoveredBehavior.Pause;
+    //全屏遮挡期间发生过分辨率变化，待回到桌面后再校准窗口位置
+    bool _pendingDisplayRefresh;
+    //因遮挡策略为 Stop 而主动停掉了当前 render，用于与刷新逻辑协同避免重复 Play
+    bool _stoppedForCovered;
 
     public WallpaperManager(WallpaperManagerSnapshot? snapshot = null)
+        : this(new BaseRender[] { new VideoRender(), new ImgRender(), new PlaylistRender(WallpaperApi.Timer), new WebRender() }, snapshot)
     {
+    }
+
+    internal WallpaperManager(BaseRender[] renders, WallpaperManagerSnapshot? snapshot = null)
+    {
+        _renders = renders;
         foreach (var item in _renders)
         {
             item.Init(snapshot);
@@ -84,6 +94,8 @@ public class WallpaperManager
             await _currentRender.SwitchOutAsync();
         }
         _currentRender = render;
+        _stoppedForCovered = false;
+        _pendingDisplayRefresh = false;
 
         await render.Play(wallpaper);
         wallpaper.RunningInfo.IsPaused = false;
@@ -135,11 +147,20 @@ public class WallpaperManager
         _ = StopAsync();
     }
 
+    internal Task StopAndWaitAsync()
+    {
+        Wallpaper = null;
+        return StopAsync();
+    }
+
     private async Task StopAsync()
     {
         await _switchLock.WaitAsync();
         try
         {
+            _stoppedForCovered = false;
+            _pendingDisplayRefresh = false;
+
             if (_currentRender != null)
                 await _currentRender.StopAsync();
 
@@ -153,6 +174,47 @@ public class WallpaperManager
         catch (Exception ex)
         {
             _logger.Error(ex, "Stop WallpaperManager");
+        }
+        finally
+        {
+            _switchLock.Release();
+        }
+    }
+
+    internal async Task OnDisplayChangedAsync(Rectangle bounds)
+    {
+        await _switchLock.WaitAsync();
+        try
+        {
+            if (Wallpaper == null)
+                return;
+
+            //屏幕正被全屏游戏/应用遮挡（且策略不是无操作）时，暂缓调整窗口，
+            //避免 4:3 独占全屏时把 mpv 缩成小窗，或把已停止的 mpv 重新拉起
+            if (IsScreenMaximized && _currentCoveredBehavior != WallpaperCoveredBehavior.None)
+            {
+                _pendingDisplayRefresh = true;
+                return;
+            }
+
+            _pendingDisplayRefresh = false;
+
+            if (_currentRender == null)
+                return;
+
+            bool handled = await _currentRender.OnDisplayChangedAsync(bounds);
+            if (!handled)
+            {
+                bool wasPaused = Wallpaper.RunningInfo.IsPaused;
+                _stoppedForCovered = false;
+                await PlayCore();
+                if (wasPaused)
+                    Pause();
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.Error(ex, "OnDisplayChangedAsync");
         }
         finally
         {
@@ -174,7 +236,7 @@ public class WallpaperManager
                     _currentRender?.Pause();
                     break;
                 case WallpaperCoveredBehavior.Stop:
-                    _currentRender?.Stop();
+                    _ = StopForCoveredAsync();
                     break;
             }
         }
@@ -182,19 +244,106 @@ public class WallpaperManager
         {
             //用户已手动暂停壁纸
             if (Wallpaper == null || Wallpaper.RunningInfo.IsPaused)
+            {
+                if (Wallpaper != null && _pendingDisplayRefresh)
+                    _ = FlushPendingDisplayRefreshAsync();
                 return;
+            }
             //恢复壁纸
             switch (_currentCoveredBehavior)
             {
                 case WallpaperCoveredBehavior.None:
+                    if (_pendingDisplayRefresh)
+                        _ = FlushPendingDisplayRefreshAsync();
                     break;
                 case WallpaperCoveredBehavior.Pause:
                     _currentRender?.Resume();
+                    if (_pendingDisplayRefresh)
+                        _ = FlushPendingDisplayRefreshAsync();
                     break;
                 case WallpaperCoveredBehavior.Stop:
-                    _ = Play();
+                    _pendingDisplayRefresh = false;
+                    _ = ResumeFromCoveredAsync();
                     break;
             }
+        }
+    }
+
+    private async Task StopForCoveredAsync()
+    {
+        await _switchLock.WaitAsync();
+        try
+        {
+            if (!IsScreenMaximized || _currentCoveredBehavior != WallpaperCoveredBehavior.Stop || Wallpaper == null || _currentRender == null)
+                return;
+
+            await _currentRender.StopAsync();
+            _stoppedForCovered = true;
+        }
+        catch (Exception ex)
+        {
+            _logger.Error(ex, "StopForCoveredAsync");
+        }
+        finally
+        {
+            _switchLock.Release();
+        }
+    }
+
+    private async Task ResumeFromCoveredAsync()
+    {
+        await _switchLock.WaitAsync();
+        try
+        {
+            if (IsScreenMaximized || Wallpaper == null || Wallpaper.RunningInfo.IsPaused || !_stoppedForCovered)
+                return;
+
+            _stoppedForCovered = false;
+            await PlayCore();
+        }
+        catch (Exception ex)
+        {
+            _logger.Error(ex, "ResumeFromCoveredAsync");
+        }
+        finally
+        {
+            _switchLock.Release();
+        }
+    }
+
+    private async Task FlushPendingDisplayRefreshAsync()
+    {
+        await _switchLock.WaitAsync();
+        try
+        {
+            if (!_pendingDisplayRefresh || IsScreenMaximized || Wallpaper == null || _currentRender == null)
+                return;
+
+            _pendingDisplayRefresh = false;
+            if (Wallpaper.RunningInfo.ScreenIndexes.Length == 0)
+                return;
+
+            var screen = WallpaperApi.GetScreen(Wallpaper.RunningInfo.ScreenIndexes[0]);
+            if (screen == null)
+                return;
+
+            bool handled = await _currentRender.OnDisplayChangedAsync(screen.Bounds);
+            if (!handled)
+            {
+                bool wasPaused = Wallpaper.RunningInfo.IsPaused;
+                _stoppedForCovered = false;
+                await PlayCore();
+                if (wasPaused)
+                    Pause();
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.Error(ex, "FlushPendingDisplayRefreshAsync");
+        }
+        finally
+        {
+            _switchLock.Release();
         }
     }
 
