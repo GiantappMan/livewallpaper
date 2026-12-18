@@ -22,6 +22,7 @@ import { createServer } from "node:net";
 const ROOT = join(import.meta.dir, "..");
 const UI_DIR = join(ROOT, "src", "giantapp-wallpaper-ui-3_0");
 const MPV_EXE = join(ROOT, "src", "giantapp-wallpaper-client", "WallpaperCore", "Assets", "Players", "Mpv", "mpv.exe");
+const MPV_VULKAN_DLL = join(dirname(MPV_EXE), "vulkan-1.dll");
 const DOWNLOAD_MPV_PS1 = join(ROOT, "src", "build", "download-mpv.ps1");
 const CLIENT_CSPROJ = join(ROOT, "src", "giantapp-wallpaper-client", "Client", "Client.csproj");
 // 输出在 bin/x64/Debug/net462；必须与安装包发布配置同为 x64——
@@ -128,8 +129,8 @@ process.on("SIGTERM", () => {
 });
 
 async function main() {
-  // ---- mpv 播放器（不入库，缺失时自动下载）----
-  if (!existsSync(MPV_EXE)) {
+  // ---- mpv 播放器（不入库，缺失 mpv.exe 或 vulkan-1.dll 时自动下载）----
+  if (!existsSync(MPV_EXE) || !existsSync(MPV_VULKAN_DLL)) {
     await runPowershellScript(DOWNLOAD_MPV_PS1);
   } else {
     console.log("[dev] mpv 已就绪");

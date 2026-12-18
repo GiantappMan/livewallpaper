@@ -46,6 +46,10 @@ if (-not (Test-Path "$PSScriptRoot\Publish\Assets\UI\zh.html") -or
     -not (Test-Path "$PSScriptRoot\Publish\Assets\UI\_next")) {
     Write-Host "发布产物缺少完整前端，终止打包。"; exit 1
 }
+if (-not (Test-Path "$PSScriptRoot\Publish\Assets\Players\Mpv\mpv.exe") -or
+    -not (Test-Path "$PSScriptRoot\Publish\Assets\Players\Mpv\vulkan-1.dll")) {
+    Write-Host "发布产物缺少完整 mpv 播放器（mpv.exe 或 vulkan-1.dll），终止打包。"; exit 1
+}
 
 # ---- 4. Inno Setup 打包 ----
 # 从 csproj 读完整 semver 传给 ISCC 命名安装包（文件名带 -alpha.x 预发布后缀）；

@@ -36,8 +36,9 @@ if (-not (Test-Path (Join-Path $uiDir "zh.html")) -or -not (Test-Path (Join-Path
 # ---- 2. mpv 播放器（目录被 gitignore，缺失时自动下载）----
 & "$PSScriptRoot\download-mpv.ps1"
 if ($LASTEXITCODE -ne 0) { Write-Host "mpv 下载失败，商店包将缺少视频播放器，终止打包。"; exit 1 }
-if (-not (Test-Path (Join-Path $clientRoot "WallpaperCore\Assets\Players\Mpv\mpv.exe"))) {
-    Write-Host "缺少 mpv.exe，终止打包。"; exit 1
+if (-not (Test-Path (Join-Path $clientRoot "WallpaperCore\Assets\Players\Mpv\mpv.exe")) -or
+    -not (Test-Path (Join-Path $clientRoot "WallpaperCore\Assets\Players\Mpv\vulkan-1.dll"))) {
+    Write-Host "缺少 mpv.exe 或 vulkan-1.dll，终止打包。"; exit 1
 }
 
 # ---- 3. 版本校验（商店规则：四段版本号、第四段为 0、不接受预发布后缀）----
@@ -111,7 +112,7 @@ try {
     $innerZip = [IO.Compression.ZipFile]::OpenRead($innerPath)
     try {
         $names = @($innerZip.Entries | ForEach-Object { $_.FullName -replace '\\', '/' })
-        foreach ($need in @("AppxManifest.xml", "Client/LiveWallpaper3.exe", "Client/Assets/UI/zh.html", "Client/Assets/Players/Mpv/mpv.exe")) {
+        foreach ($need in @("AppxManifest.xml", "Client/LiveWallpaper3.exe", "Client/Assets/UI/zh.html", "Client/Assets/Players/Mpv/mpv.exe", "Client/Assets/Players/Mpv/vulkan-1.dll")) {
             if ($names -notcontains $need) { throw "商店包缺少 $need" }
         }
         $nextCount = @($names | Where-Object { $_ -like "Client/Assets/UI/_next/*" }).Count
