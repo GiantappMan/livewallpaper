@@ -40,7 +40,7 @@ public class PlaylistRender : BaseRender
     public PlaylistRender(System.Timers.Timer timer)
     {
         _timer = timer;
-        _timer.Elapsed += Timer_Elapsed;
+        //仅在 PlayCore 启动播放列表时挂载 Elapsed，避免空闲或被丢弃的 WallpaperManager 长期泄漏订阅
     }
 
     private async void Timer_Elapsed(object sender, System.Timers.ElapsedEventArgs e)

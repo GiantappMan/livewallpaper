@@ -23,6 +23,8 @@ public class MpvApi : IVideoApi
     public string PlayerPath { get; set; } = string.Empty;
     public static string DefaultPlayerPath { get; set; } = string.Empty;
     public uint Volume { get; set; } = 0;
+    //单视频用 loop-file 原地回跳，避免 loop-playlist 重开文件重建解码器造成循环卡顿
+    public bool LoopFile { get; set; } = true;
 
     #endregion
 
@@ -158,7 +160,8 @@ public class MpvApi : IVideoApi
         //ipc
         args.Append($"--input-ipc-server={IPCServerName} ");
 
-        //列表循环播放
+        //单文件原地无缝循环，多文件列表再交由 loop-playlist 循环
+        args.Append(LoopFile ? "--loop-file=inf " : "--loop-file=no ");
         args.Append("--loop-playlist=inf ");
 
         //最小化
@@ -252,6 +255,13 @@ public class MpvApi : IVideoApi
     //{
     //    SendMessage(IPCServerName, "set_property", "loop-playlist", enabled ? "inf" : "no");
     //}
+
+    public void SetLoopFile(bool enabled)
+    {
+        LoopFile = enabled;
+        if (ProcessLaunched)
+            SendMessage(IPCServerName, "set_property", "loop-file", enabled ? "inf" : "no");
+    }
 
     public void SetPanAndScan(bool enabled)
     {

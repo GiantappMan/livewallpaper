@@ -143,6 +143,11 @@ internal class VideoRender : BaseRender
         var playlistPath = Path.Combine(Path.GetTempPath(), $"playlist{screenIndex}.txt");
         File.WriteAllLines(playlistPath, playlist);
 
+        if (_playerApi is MpvApi mpvApi)
+        {
+            mpvApi.SetLoopFile(playlist.Length <= 1);
+        }
+
         if (!_playerApi.ProcessLaunched)
         {
             await _playerApi.LaunchAsync(playlistPath);

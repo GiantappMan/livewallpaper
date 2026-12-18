@@ -7,24 +7,20 @@ import { isPausedAtom } from "@/atoms/player";
 
 //把秒转换成方便阅读的格式
 function formatTime(seconds: number) {
-    var days = Math.floor(seconds / (24 * 60 * 60));
-    seconds %= 24 * 60 * 60;
-    var hours = Math.floor(seconds / (60 * 60));
-    seconds %= 60 * 60;
-    var minutes = Math.floor(seconds / 60);
-    var sec = Math.floor(seconds % 60);
-
-    if (sec === 0 && minutes === 0 && hours === 0) {
-        return `${days}d`;
+    if (!Number.isFinite(seconds) || seconds < 0) {
+        return '00:00';
     }
-    if (sec === 0 && minutes === 0) {
-        return `${hours}h`;
-    }
+    const totalSeconds = Math.floor(seconds);
+    const days = Math.floor(totalSeconds / (24 * 60 * 60));
+    const remAfterDays = totalSeconds % (24 * 60 * 60);
+    const hours = Math.floor(remAfterDays / (60 * 60));
+    const minutes = Math.floor((remAfterDays % (60 * 60)) / 60);
+    const sec = remAfterDays % 60;
 
-    const dayStr = days > 0 ? days + 'd ' : '';
-    const hourStr = hours > 0 ? (hours < 10 ? '0' + hours : hours) + ':' : '';
-    const minStr = minutes < 10 ? '0' + minutes : minutes;
-    const secStr = sec < 10 ? '0' + sec : sec;
+    const dayStr = days > 0 ? `${days}d ` : '';
+    const hourStr = days > 0 || hours > 0 ? `${hours < 10 ? '0' + hours : hours}:` : '';
+    const minStr = minutes < 10 ? '0' + minutes : `${minutes}`;
+    const secStr = sec < 10 ? '0' + sec : `${sec}`;
 
     return `${dayStr}${hourStr}${minStr}:${secStr}`;
 }
@@ -67,16 +63,20 @@ const PlaybackProgress = ({ screenIndex }: { screenIndex?: number }) => {
                 // console.log("getWallpaperTime:", res);
 
                 if (res.data) {
+                    const { position, duration } = res.data;
                     //-1 是获取失败
-                    if (res.data.position != -1)
-                        setTime(formatTime(res.data.position));
-                    if (res.data.duration != -1)
-                        setTotalTime(formatTime(res.data.duration));
-                    setProgress(res.data.position / res.data.duration * 100);
+                    if (position != -1 && Number.isFinite(position))
+                        setTime(formatTime(position));
+                    if (duration != -1 && Number.isFinite(duration))
+                        setTotalTime(formatTime(duration));
+                    if (position >= 0 && duration > 0 && Number.isFinite(position) && Number.isFinite(duration)) {
+                        setProgress(Math.min(100, Math.max(0, position / duration * 100)));
+                    }
                 }
                 else {
                     setTime('00:00');
                     setTotalTime('00:00');
+                    setProgress(0);
                 }
             } catch (error) {
                 console.error('Failed to fetch time:', error);
