@@ -21,7 +21,7 @@
 
 - **慎用 `git add -A`**：会把用户本机未提交的改动一并扫进提交（曾把用户改到一半的版本号 3.0.0→3.1.0 带进不相关提交）。逐个文件 add，或提交前 `git diff --cached` 逐项确认
 - 构建/打包产物不入库：`Assets/UI`、`Assets/Players/Mpv`、`bin`、`src/build/dist`、`src/build/publish` 均已 ignore
-- 远端：`github`（主）+ `gitee`（镜像，按需手动推）；push/发布类外发动作先经用户确认
+- 远端：`github`、`gitee`、`gitcode` 三端。未获用户指示时不要擅自 push/发布；**只要用户要求 push，直接三端（`github`、`gitee`、`gitcode`）同步推送，不要再单独询问是否推镜像**
 
 ## 已知坑
 
@@ -32,3 +32,4 @@
 - **Bun 1.4.x Windows bug：async 函数里 `await Bun.file(缺失文件).text()` 会让进程静默 exit(0)**（ENOENT 不走 reject，try/catch 兜不住；顶层 await 不受影响）。`scripts/` 下的脚本文件 IO 一律用 node:fs（`readFileSync`/`writeFileSync`），不要用 `Bun.file`/`Bun.write`；曾导致 `bun dev` 停在「mpv 已就绪」后静默死亡、客户端永不启动
 - **社区登录在调试版必失败，不是 bug**：SameSite 按站点（eTLD+1）判定。Debug 壳加载 `http://localhost:端口`（`#define DEBUG_LOCAL`），对 hub iframe 里的 `wallpaper.giantapp.cn` 是真跨站，会话 Cookie 一律不携带 → 登录无效；正式包壳是 `https://client.giantapp.cn`，与社区站同属 giantapp.cn 站点 → Cookie 正常、登录正常。用户问"社区怎么又登不上"时先确认是不是 Debug 包；测登录相关改动必须打正式包，或临时把 `ShowShell` 指到线上 `client.giantapp.cn`（测的是线上界面）。GitHub 授权页另有 X-Frame-Options 禁止 iframe 嵌套，跨站 iframe 里必现"github.com 拒绝连接"
 - **镜像 Release 页面地址两家格式不同，不能照搬**：Gitee 是 `gitee.com/<owner>/<repo>/releases/tag/<tag>`，GitCode 是 `gitcode.com/<owner>/<repo>/releases/<tag>`（**没有** `tag/` 段，多写会打开「页面找不到或无权限」）。两家接口都不返回页面地址，`upload-mirror-releases.ps1` 只能按格式拼；也没法用 HTTP 校验——GitCode 对任意路径都返回同一份 HTTP 200 的页面壳，Gitee 对非浏览器客户端一律 302。所以汇报里的镜像地址必须用浏览器打开确认过再给用户，改脚本里的地址格式后同样
+- **mpv 依赖随包 `vulkan-1.dll` 与 PowerShell 管道早停坑**：`shinchiro` 自 2026-08 起改为动态链接 `vulkan-1.dll`（静态导入 Vulkan 1.1 符号 `vkGetPhysicalDeviceProperties2`），老显卡缺该 DLL 或仅为 1.0 会在进 `main()` 前直接弹窗崩掉——`Assets/Players/Mpv/` 必须与 `mpv.exe` 同目录保留 LunarG x64 `vulkan-1.dll`（`download-mpv.ps1` 自动补齐，打包校验不可移除）。另在 PowerShell 5.1 中校验 `mpv.exe` 退出码时不要接 `| Select-Object -First 1`（早停管道会让 mpv 返回 `-1`），先 `Out-String` 读完再取首行
