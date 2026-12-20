@@ -7,6 +7,14 @@ description: 巨应壁纸3（livewallpaper_v3）微软商店 MSIX 发布与 Stor
 
 本仓库商店应用的产品 ID 见 `README.md` 的商店链接 / `src/build/publish-store.ps1` 的 `$ProductId`（下文用 `<productId>` 表示）。发布细节也在 `docs/1.开发.md` 的「发布」一节；本 skill 只补充实操经验和浏览器/Partner Center 的坑。
 
+## 下次发布待办（完成后删除）
+
+- **替换商店桌面截图第 4、5 张**：待替换图片已存放在本机 `%USERPROFILE%\.giantapp-release\store-pending-assets\`：
+  - 简体中文（`zh-cn`）：`zh_04_performance_bento.png`（第 4 张）、`zh_05_opensource_global.png`（第 5 张）
+  - 英语（`en`）：`en_04_performance_bento.png`（第 4 张）、`en_05_opensource_global.png`（第 5 张）
+- **同步多语言**：在 Partner Center 新提交中分别替换 `zh-cn` 与 `en` 的桌面截图 #4、#5 并保存，再导出最新 CSV，将新生成的资源 URL 同步到 `zh-hant`（复用 `zh-cn`）及其余 17 种语言（复用 `en`）并导入校验。
+- **收尾清理**：提交完成后删除本节与 `AGENTS.md` 中对应的待办条目，并清理 `%USERPROFILE%\.giantapp-release\store-pending-assets\`。
+
 ## 安全红线（公开仓库）
 
 - **绝不写入仓库**：账号邮箱、Entra 租户域名/ID、Seller ID、提交/列表/资源等内部 ID、Cookie/token、本机带用户名的绝对路径；文档与脚本一律用 `<productId>`、`<submissionId>`、`<languageCode>` 等占位符。
